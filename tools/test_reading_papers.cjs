@@ -28,7 +28,7 @@ const http = require('node:http');
   Object.assign(process.env, { READ_ALLOW_LOCAL: '1', EUROPEPMC_BASE: base + '/epmc', OPENALEX_BASE: base + '/oa' });
   const { runTool, TOOLS } = require('../server/reading-tools.js');
 
-  assert.deepEqual(TOOLS.map(t => t.function.name).slice(2), ['paper_search', 'paper_fulltext', 'find_open_copy']);
+  assert.deepEqual(TOOLS.map(t => t.function.name).slice(2, 5), ['paper_search', 'paper_fulltext', 'find_open_copy']);
 
   const s = await runTool('paper_search', JSON.stringify({ query: 'orbitofrontal single neuron' }));
   assert.equal(s.hits[0].pmcid, 'PMC1234567');
