@@ -16,6 +16,95 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
   const lock = fn => withLock('shelf:shared', fn);
   const index = () => readJson(indexFile, []), asks = () => readJson(asksFile, []);
   const bookFile = b => path.join(books, b + '.txt'), uploadDir = u => path.join(uploads, u);
+  const validCid = cid => typeof cid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(cid);
+  const marksFile = cid => path.join(DATA, 'companions', cid, 'shelf-marks.json');
+  const readMarks = cid => readJson(marksFile(cid), {});
+  async function ownerProgress(list) {
+    const dir = path.join(DATA, 'companions');
+    const ids = await fs.readdir(dir).catch(e => { if (e.code === 'ENOENT') return []; throw e; });
+    const progress = {};
+    for (const cid of ids.filter(validCid)) {
+      const marks = await readMarks(cid), active = {};
+      for (const b of list) if (integer(marks[b.id], 0, b.chars)) active[b.id] = marks[b.id];
+      if (Object.keys(active).length) {
+        const snap = await readJson(path.join(dir, cid, 'snapshot.json'), null);
+        progress[cid] = { name: snap && snap.name || '', marks: active };
+      }
+    }
+    return progress;
+  }
+  function position(b, next) {
+    return { nextStart: next, percent: Math.floor(100 * next / b.chars), segment: Math.floor(next / 6000) + 1, finished: next === b.chars };
+  }
+  async function readSegment(b, start, len) {
+    if (!integer(start, 0, Number.MAX_SAFE_INTEGER) || !integer(len, 1, Number.MAX_SAFE_INTEGER)) fail(400, '阅读位置或长度不对');
+    const full = await fs.readFile(bookFile(b.id), 'utf8');
+    let at = Math.min(start, full.length), end = Math.min(at + Math.min(len, 6000), full.length);
+    // Never return half of a surrogate pair. A user-supplied offset inside a pair starts after it.
+    if (at > 0 && /[\uDC00-\uDFFF]/.test(full[at]) && /[\uD800-\uDBFF]/.test(full[at-1])) at++;
+    if (end < full.length && end > at && /[\uD800-\uDBFF]/.test(full[end-1]) && /[\uDC00-\uDFFF]/.test(full[end])) end--;
+    if (end < at) end = at;
+    // A one-unit request cannot fit a non-BMP character; give an explicit error, never a stuck cursor.
+    if (at < full.length && end === at) fail(400, '长度太短，不能切开一个字符，请增大 len');
+    return { bookId: b.id, title: b.title, start: at, text: full.slice(at, end), next: end < full.length ? end : null, chars: full.length };
+  }
+  // Model-facing API: identity comes from the caller, not model arguments. Never dispatch owner writes.
+  async function runTool(name, args, { cid, fromName } = {}) {
+    if (!validCid(cid)) fail(400, '角色不对');
+    if (!args || typeof args !== 'object' || Array.isArray(args)) fail(400, '参数不对');
+    if (name === 'shelf_search') {
+      const q = field(args.q, 200);
+      if (!q) fail(400, '请输入关键词');
+      const u = new URL('http://x/shelf/search');
+      u.searchParams.set('q', q);
+      if (args.bookId != null) u.searchParams.set('bookId', String(args.bookId));
+      if (args.text === true) u.searchParams.set('text', '1');
+      return route('GET', u);
+    }
+    if (name === 'shelf_ask') {
+      const r = await route('POST', new URL('http://x/shelf/asks'), { from: cid, fromName, what: args.what, doi: args.doi, url: args.url, why: args.why });
+      return { ask: r.ask };
+    }
+    return lock(async () => {
+      const list = await index();
+      if (name === 'shelf_list') {
+        const marks = await readMarks(cid);
+        const rows = (await reconcile(list, await asks())).filter(a => a.from === cid).sort((a,b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.createdAt - a.createdAt);
+        const offset = args.offset ?? 0, askOffset = args.askOffset ?? 0, sectionStart = args.sectionStart ?? 0;
+        if (![offset, askOffset, sectionStart].every(x => integer(x, 0, Number.MAX_SAFE_INTEGER))) fail(400, '分页位置不对');
+        const scope = args.bookId != null ? [getBook(list, args.bookId)] : list;
+        const books = scope.slice(offset, offset + 8).map(b => {
+          const { id, title, author, kind, year, doi, note, chars, truncated, sections = [], addedAt } = b;
+          const from = args.bookId != null ? sectionStart : 0, count = args.bookId != null ? 50 : 10;
+          return { bookId: id, title, author, kind, year, doi, note, chars, truncated, addedAt,
+            sections: sections.slice(from, from + count).map((s,i) => ({ ...s, chapter: from + i + 1 })),
+            sectionCount: sections.length, nextSection: from + count < sections.length ? from + count : null,
+            progress: integer(marks[id], 0, chars) ? position(b, marks[id]) : null };
+        });
+        return { books, nextOffset: offset + 8 < scope.length ? offset + 8 : null,
+          asks: rows.slice(askOffset, askOffset + 10), nextAskOffset: askOffset + 10 < rows.length ? askOffset + 10 : null };
+      }
+      if (name === 'shelf_read') {
+        const b = getBook(list, args.bookId);
+        if (args.start != null && args.chapter != null) fail(400, 'start 和 chapter 只能选一个');
+        if (args.chapter != null && !integer(args.chapter, 1, (b.sections || []).length)) fail(400, '章节号不对，先看书架目录');
+        // Store the next unread start (not the maximum ever reached), so going back is intentional.
+        // Use the existing companion lock as well, to serialize with memory deletion.
+        return withLock(cid, async () => {
+          const marks = await readMarks(cid);
+          const start = args.chapter != null ? b.sections[args.chapter - 1].start : args.start ?? marks[b.id] ?? 0;
+          const r = await readSegment(b, start, args.len ?? 6000);
+          if (r.text.length) {
+            for (const key of Object.keys(marks)) if (!list.some(book => book.id === key)) delete marks[key];
+            marks[b.id] = r.next ?? r.chars;
+            await writeJson(marksFile(cid), marks);
+          }
+          return { ...r, source: '书架：' + b.title, progress: position(b, marks[b.id] ?? 0) };
+        });
+      }
+      fail(404, '没有这个书架工具');
+    });
+  }
   async function atomicText(file, text) {
     await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     const tmp = file + '.' + id('tmp_');
@@ -75,7 +164,11 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
       if (!body || typeof body !== 'object' || Array.isArray(body)) fail(400, '格式不对');
       if (p.length === 1 && method === 'GET') {
         const list = await index();
-        return { books: list, asks: await reconcile(list, await asks()) };
+        return { books: list, asks: await reconcile(list, await asks()), progress: await ownerProgress(list) };
+      }
+      if (p.length === 2 && p[1] === 'status' && method === 'GET') {
+        const rows = await reconcile(await index(), await asks());
+        return { openAsks: rows.filter(a => a.status === 'open').length };
       }
       if (p[1] === 'upload' && method === 'POST') {
         if (p.length === 3 && p[2] === 'start') {
@@ -148,9 +241,7 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
         }
         if (p.length === 4 && p[3] === 'read' && method === 'GET') {
           const start = Number(url.searchParams.get('start') ?? 0), len = Number(url.searchParams.get('len') ?? 6000);
-          if (!integer(start, 0, Number.MAX_SAFE_INTEGER) || !integer(len, 1, Number.MAX_SAFE_INTEGER)) fail(400, '阅读位置或长度不对');
-          const full = await fs.readFile(bookFile(b.id), 'utf8'), at = Math.min(start, full.length), end = Math.min(at + Math.min(len, 6000), full.length);
-          return { bookId: b.id, title: b.title, start: at, text: full.slice(at, end), next: end < full.length ? end : null, chars: full.length };
+          return readSegment(b, start, len);
         }
       }
       if (p.length === 2 && p[1] === 'search' && method === 'GET') {
@@ -194,6 +285,6 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
       fail(404, '找不到');
     });
   }
-  return { route, cleanup };
+  return { route, cleanup, runTool };
 }
 module.exports = { createShelf, MAX_CHARS, MAX_PART, MAX_TOTAL, TTL };
