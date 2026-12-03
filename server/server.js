@@ -19,6 +19,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const gardenMcp = require('./garden-mcp');         // Galatea Garden 的 MCP，token 只在服务器上
 const claudeMemory = require('./claude-memory');
+const { createShelf } = require('./shelf');
 const readingTools = require('./reading-tools');   // 自由时间读书：打开网页、搜维基文库、读开放论文   // Mimi 的记忆库（给 claude.ai 用），和 Saturn 的数据分开
 
 const KEY = process.env.ISLET_KEY || '';
@@ -56,6 +57,8 @@ function withLock(cid, fn) {
   tail.then(() => { if (locks.get(cid) === tail) locks.delete(cid); });
   return next;
 }
+
+const shelf = createShelf({ DATA, readJson, writeJson, withLock });
 
 /* ---------- 记忆副本：只收需要的字段，长度设上限 ---------- */
 const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
@@ -341,7 +344,7 @@ function keyOk(req) {
 function corsHeaders(req) {
   const origin = req.headers.origin;
   if (!origin || !(ORIGINS.includes(origin) || ORIGINS.includes('*'))) return {};
-  return { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Content-Type, X-Islet-Key', 'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS', 'Access-Control-Max-Age': '600' };
+  return { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'Content-Type, X-Islet-Key', 'Access-Control-Allow-Methods': 'GET, PUT, POST, PATCH, DELETE, OPTIONS', 'Access-Control-Max-Age': '600' };
 }
 async function readBody(req) {
   const chunks = []; let size = 0;
@@ -380,6 +383,7 @@ async function route(req, url) {
   const parts = url.pathname.split('/').filter(Boolean);
   if (req.method === 'GET' && url.pathname === '/health') return { ok: true, freeTime: !!OR_KEY };
   if (!keyOk(req)) throw httpError(401, '钥匙不对');
+  if (parts[0] === 'shelf') return shelf.route(req.method, url, ['POST', 'PATCH'].includes(req.method) ? await readBody(req) : {});
   if (url.pathname === '/voice/token' && req.method === 'POST') {
     const input = await readBody(req), type = input && input.type;
     if (!['realtime_scribe', 'tts_websocket'].includes(type)) throw httpError(400, '不支持的语音令牌类型');
@@ -478,5 +482,7 @@ if (require.main === module) {
   server.listen(PORT, HOST, () => log(`islet-server 在 ${HOST}:${PORT}，数据目录 ${DATA}，自由时间${OR_KEY ? '已开启' : '未配置 OPENROUTER_KEY'}，记忆库${claudeMemory.enabled() ? '已开启' : '未配置 CLAUDE_MEM_KEY'}`));
   setInterval(() => tick().catch(e => log('调度出错', e.message)), 5 * 60e3).unref();
   setTimeout(() => tick().catch(() => {}), 5e3).unref();
+  shelf.cleanup().catch(e => log('书架清理出错', e.message));
+  setInterval(() => shelf.cleanup().catch(e => log('书架清理出错', e.message)), 60e3).unref();
 }
 module.exports = { server, tick, parseReading, nextSlot, tomorrowSlot, daysSince, cleanSnapshot, postponeFor, rescheduleFor, daysAhead };
