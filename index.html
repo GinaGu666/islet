@@ -889,6 +889,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
         动态
       </button>
+      <button class="foot-row" type="button" onclick="openShelf()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h5v16H4zM10 4h5v16h-5zM16 5l3-1 5 15-4 1z"/></svg>
+        书架 <span id="shelf-count" style="color:#b94e4e" hidden></span>
+      </button>
       <button class="foot-row" onclick="openQuotes()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/><path d="M8 9h8M8 13h5"/></svg>
         名场面
@@ -1038,7 +1042,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-11-28 · 动态</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-03 · 书架</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -1132,6 +1136,36 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       </div>
       <div class="form-note">小岛上的每个角色下次和你聊天时会看到（不用 TA 回复、不额外发请求）。两周前的不再递过去。</div>
       <div id="moments-list" style="margin-top:6px"></div>
+    </div>
+  </div>
+</div>
+<!-- 全岛书架：正文只存 VPS -->
+<div class="overlay" id="shelf-overlay" role="dialog" aria-modal="true" aria-labelledby="shelf-title">
+  <div class="sheet">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <div class="sheet-title" id="shelf-title">书架</div>
+      <button class="sheet-x" type="button" aria-label="关闭书架" onclick="closeShelf()">×</button>
+    </div>
+    <div class="form">
+      <div class="mem-hint">全岛共用 · 只上传提取的文字，不保存原文件。</div>
+      <div class="field-label">帮帮条</div>
+      <div id="shelf-asks"></div>
+      <div class="field-label">藏书</div>
+      <button class="btn-ghost" type="button" onclick="shelfPick('')">＋ 上传 PDF / DOCX / TXT / MD</button>
+      <input type="file" id="shelf-file" accept=".pdf,.docx,.txt,.md" hidden onchange="shelfExtract(this)">
+      <div id="shelf-status" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0"></div>
+      <form id="shelf-edit" hidden onsubmit="event.preventDefault();shelfSave()">
+        <div class="field-label">书名</div><input class="field" id="shelf-book-title" required maxlength="300">
+        <div class="field-label">作者</div><input class="field" id="shelf-author" maxlength="300">
+        <div class="field-label">类型</div><select class="field" id="shelf-kind"><option value="paper">论文</option><option value="book">书</option><option value="article">文章</option><option value="other">其他</option></select>
+        <div class="field-label">年份 / DOI</div><input class="field" id="shelf-year" placeholder="年份" maxlength="30"><input class="field" id="shelf-doi" placeholder="DOI" maxlength="300">
+        <div class="field-label">备注</div><textarea class="field" id="shelf-note" maxlength="2000"></textarea>
+        <div id="shelf-reply"><div class="field-label">回应帮帮条（可选）</div><select class="field" id="shelf-ask-select"></select></div>
+        <button class="btn-primary" type="submit" id="shelf-save">保存</button>
+        <button class="btn-ghost" type="button" onclick="shelfCancel()">取消</button>
+      </form>
+      <div id="shelf-books"></div>
     </div>
   </div>
 </div>
@@ -1673,7 +1707,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   let pendingDocs = [];   // 待发送：{id, name, text, chars, trunc}
   const MAX_DOC_CHARS = 20000;
   function _loadLib(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('组件下载失败，检查网络')); document.head.appendChild(s); }); }
-  async function extractDocText(f) {
+  async function extractDocText(f, shelf = null) {
     const ext = (f.name.split('.').pop() || '').toLowerCase();
     if (ext === 'pdf') {
       if (!window.pdfjsLib) {
@@ -1682,13 +1716,39 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
       const doc = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
       let out = '';
-      const pages = Math.min(doc.numPages, 80);
-      for (let i = 1; i <= pages && out.length < MAX_DOC_CHARS * 1.2; i++) {
-        const tc = await (await doc.getPage(i)).getTextContent();
-        out += tc.items.map(it => it.str).join(' ') + '\n';
-      }
-      if (!out.trim()) throw new Error('这个 PDF 提不出文字（可能是扫描件/纯图片），直接发截图让角色看图吧');
-      return out;
+      try {
+        const pages = Math.min(doc.numPages, shelf ? 1500 : 80), pageStarts = [];
+        let readPages = 0;
+        for (let i = 1; i <= pages && out.length < (shelf ? 3000000 : MAX_DOC_CHARS * 1.2); i++) {
+          pageStarts.push(out.length);
+          const page = await doc.getPage(i), tc = await page.getTextContent();
+          out += shelf ? tc.items.map(it => (it.str || '') + (it.hasEOL ? '\n' : ' ')).join('') + '\n' : tc.items.map(it => it.str).join(' ') + '\n';
+          readPages = i;
+          if (shelf) { page.cleanup(); if (shelf.progress) shelf.progress(i, pages); }
+        }
+        if (!out.trim()) throw new Error('这个 PDF 提不出文字（可能是扫描件/纯图片），直接发截图让角色看图吧');
+        if (shelf) {
+          shelf.truncated = readPages < doc.numPages || out.length > 3000000;
+          try { const m = (await doc.getMetadata()).info || {}; shelf.title = m.Title || ''; shelf.author = m.Author || ''; } catch (_) {}
+          try {
+            const walk = async entries => {
+              for (const e of entries || []) {
+                if (shelf.sections.length >= 500) return;
+                try {
+                  const dest = typeof e.dest === 'string' ? await doc.getDestination(e.dest) : e.dest;
+                  if (dest && dest[0] != null) {
+                    const i = typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0]);
+                    if (pageStarts[i] != null && pageStarts[i] < 3000000) shelf.sections.push({ title: e.title, start: pageStarts[i] });
+                  }
+                } catch (_) {}
+                await walk(e.items);
+              }
+            };
+            await walk(await doc.getOutline());
+          } catch (_) {}
+        }
+        return out;
+      } finally { await doc.destroy(); }
     }
     if (ext === 'docx') {
       if (!window.mammoth) await _loadLib('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
@@ -4429,6 +4489,153 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!res.ok) { const e = new Error((j && j.error) || ('HTTP ' + res.status)); e.status = res.status; throw e; }
     return j;
   }
+
+  /* ---------- 全岛书架（只在 VPS 存正文，不进聊天及备份） ---------- */
+  let shelfRows = { books: [], asks: [] }, shelfDraft = null, shelfBusy = false, shelfAskId = '', shelfGeneration = 0;
+  const shelfKinds = { paper: '论文', book: '书', article: '文章', other: '其他' };
+  const shelfStatus = t => { $('shelf-status').textContent = t; };
+  const shelfJson = (method, data) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  function shelfCancel() {
+    if (shelfBusy) return;
+    shelfDraft = null; $('shelf-edit').hidden = true; shelfStatus('');
+  }
+  function closeShelf() {
+    if (shelfBusy) { toast('正在处理书架，请等这一段操作完成'); return; }
+    shelfCancel(); shelfGeneration++; hide('shelf-overlay');
+  }
+  async function openShelf() {
+    closeDrawer(); show('shelf-overlay');
+    if (shelfBusy) return;
+    shelfCancel(); await shelfRefresh();
+  }
+  async function shelfRefresh() {
+    const generation = ++shelfGeneration;
+    if (!memSrvReady()) { shelfStatus('先在设置里填写记忆库地址和门禁钥匙。'); return; }
+    shelfStatus('正在取书架…');
+    try {
+      const rows = await memFetch('/shelf');
+      if (generation !== shelfGeneration) return;
+      if (!rows || !Array.isArray(rows.books) || !Array.isArray(rows.asks)) throw new Error('书架返回格式不对');
+      shelfRows = rows; shelfRender(); shelfStatus('');
+    } catch (e) { if (generation === shelfGeneration) shelfStatus('书架暂不可用：' + e.message); }
+  }
+  function shelfRender() {
+    const open = shelfRows.asks.filter(a => a.status === 'open');
+    $('shelf-count').hidden = !open.length; $('shelf-count').textContent = open.length;
+    const make = (tag, text, parent) => { const el = document.createElement(tag); el.textContent = text; parent.appendChild(el); return el; };
+    const btn = (label, parent, click) => { const el = make('button', label, parent); el.type = 'button'; el.className = 'comp-tab'; el.onclick = click; el.style.margin = '5px 8px 5px 0'; };
+    const row = parent => { const el = make('div', '', parent); el.style.cssText = 'padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere'; return el; };
+    const asks = $('shelf-asks'), books = $('shelf-books'); asks.replaceChildren(); books.replaceChildren();
+    if (!open.length) make('div', '暂无未完成的帮帮条', asks).className = 'mem-hint';
+    for (const a of [...open, ...shelfRows.asks.filter(a => a.status !== 'open')]) {
+      const el = row(asks);
+      make('strong', (a.fromName || a.from) + ' · ' + a.what, el);
+      make('div', [a.why, a.doi, a.status === 'open' ? '' : a.status === 'done' ? '已完成' : '已划掉', a.reason].filter(Boolean).join(' · '), el).className = 'mem-hint';
+      try { const u = new URL(a.url); if (['http:', 'https:'].includes(u.protocol)) { const link = make('a', '尝试过的网址', el); link.href = u.href; link.target = '_blank'; link.rel = 'noopener noreferrer'; } } catch (_) {}
+      if (a.status === 'open') {
+        const actions = make('div', '', el);
+        btn('找到了，上传', actions, () => shelfPick(a.id)); btn('划掉', actions, () => shelfDrop(a));
+      }
+    }
+    if (!shelfRows.books.length) make('div', '书架还空着。', books).className = 'mem-hint';
+    for (const b of [...shelfRows.books].sort((a, b) => b.addedAt - a.addedAt)) {
+      const el = row(books);
+      make('strong', b.title, el);
+      make('div', [b.author, shelfKinds[b.kind] || b.kind, b.chars.toLocaleString() + ' 字', new Date(b.addedAt).toLocaleDateString(), b.truncated ? '已截断' : ''].filter(Boolean).join(' · '), el).className = 'mem-hint';
+      if (b.note) make('div', b.note, el);
+      const actions = make('div', '', el);
+      btn('改信息', actions, () => shelfForm({ book: b })); btn('下架', actions, () => shelfDelete(b));
+    }
+  }
+  function shelfPick(askId) {
+    if (shelfBusy) return;
+    if (!memSrvReady()) { toast('先设置记忆库'); return; }
+    shelfAskId = askId; $('shelf-file').click();
+  }
+  function shelfSafeSlice(text, end) {
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    return text.slice(0, end);
+  }
+  async function shelfExtract(input) {
+    const f = input.files[0]; input.value = '';
+    if (!f || shelfBusy) return;
+    shelfBusy = true; shelfDraft = null; $('shelf-edit').hidden = true;
+    const askId = shelfAskId; shelfAskId = '';
+    try {
+      if (!/\.(pdf|docx|txt|md)$/i.test(f.name)) throw new Error('仅支持 PDF / DOCX / TXT / MD');
+      const meta = { sections: [], progress: (i, n) => shelfStatus('提取文字：' + i + ' / ' + n + ' 页') };
+      shelfStatus('正在提取文字…');
+      let text = await extractDocText(f, meta);
+      if (!text.trim()) throw new Error('没有可上架的文字');
+      meta.truncated = !!meta.truncated || text.length > 3000000;
+      text = shelfSafeSlice(text, 3000000);
+      if (!meta.sections.length) {
+        const re = /^(?:[ \t]*)(?:第[一二三四五六七八九十百零〇0-9]+[章节篇]|Chapter\s+\d+|(?:\d+\.)+\s+[A-Z]|#{1,6}\s+)[^\r\n]{0,160}/gmi;
+        for (const m of text.matchAll(re)) { meta.sections.push({ title: m[0].trim(), start: m.index }); if (meta.sections.length >= 500) break; }
+      }
+      shelfBusy = false;
+      shelfForm({ text, askId, book: { ...meta, title: meta.title || f.name.replace(/\.[^.]+$/, ''), author: meta.author || '', kind: /\.pdf$/i.test(f.name) ? 'paper' : 'other' } });
+      shelfStatus(text.length.toLocaleString() + ' 字' + (meta.truncated ? '（已截断）' : '') + ' · 请确认信息');
+    } catch (e) { shelfStatus('提取失败：' + e.message); }
+    finally { shelfBusy = false; }
+  }
+  function shelfForm(draft) {
+    if (shelfBusy) return;
+    shelfDraft = draft; const b = draft.book;
+    for (const [id, key] of [['shelf-book-title','title'],['shelf-author','author'],['shelf-kind','kind'],['shelf-year','year'],['shelf-doi','doi'],['shelf-note','note']]) $(id).value = b[key] || '';
+    const select = $('shelf-ask-select'); select.replaceChildren(new Option('不关联', ''));
+    for (const a of shelfRows.asks.filter(a => a.status === 'open')) select.add(new Option((a.fromName || a.from) + '：' + a.what, a.id));
+    select.value = draft.askId || ''; $('shelf-reply').hidden = !!b.id;
+    $('shelf-edit').hidden = false; $('shelf-edit').scrollIntoView({ block: 'nearest' });
+  }
+  async function shelfSave() {
+    if (!shelfDraft || shelfBusy) return;
+    const d = shelfDraft, b = d.book, data = {};
+    for (const [id, key] of [['shelf-book-title','title'],['shelf-author','author'],['shelf-kind','kind'],['shelf-year','year'],['shelf-doi','doi'],['shelf-note','note']]) data[key] = $(id).value.trim();
+    if (!data.title) return;
+    shelfBusy = true; $('shelf-save').disabled = true;
+    try {
+      if (b.id) await memFetch('/shelf/books/' + encodeURIComponent(b.id), shelfJson('PATCH', data));
+      else {
+        // At most 200k UTF-16 units: even JSON escaping control characters fits the 2 MB server body limit.
+        const parts = [];
+        for (let at = 0; at < d.text.length;) {
+          const piece = shelfSafeSlice(d.text.slice(at), 200000); parts.push(piece); at += piece.length;
+        }
+        if (!d.uploadId) {
+          const r = await memFetch('/shelf/upload/start', shelfJson('POST', { chars: d.text.length, parts: parts.length })); d.uploadId = r.uploadId; d.sent = 0;
+        }
+        for (; d.sent < parts.length; d.sent++) {
+          shelfStatus('正在上传：' + (d.sent + 1) + ' / ' + parts.length + ' 段');
+          await memFetch('/shelf/upload/' + d.uploadId + '/part', shelfJson('POST', { seq: d.sent, text: parts[d.sent] }));
+        }
+        shelfStatus('正在上架…');
+        await memFetch('/shelf/upload/' + d.uploadId + '/finish', shelfJson('POST', { ...data, askId: $('shelf-ask-select').value || null, truncated: !!b.truncated, sections: b.sections || [] }));
+      }
+      shelfDraft = null; $('shelf-edit').hidden = true; await shelfRefresh(); toast('已保存');
+    } catch (e) {
+      if (e.status === 404 && !b.id) { d.uploadId = null; d.sent = 0; }
+      shelfStatus('保存失败：' + e.message + '（可再点保存重试）');
+    } finally { shelfBusy = false; $('shelf-save').disabled = false; }
+  }
+  async function shelfDelete(b) {
+    if (shelfBusy || !await uiConfirm('下架《' + b.title + '》？', { sub: 'VPS 上的正文会删除。', danger: true })) return;
+    if (shelfBusy) return;
+    shelfBusy = true;
+    try { await memFetch('/shelf/books/' + encodeURIComponent(b.id), { method: 'DELETE' }); await shelfRefresh(); }
+    catch (e) { shelfStatus('下架失败：' + e.message); }
+    finally { shelfBusy = false; }
+  }
+  async function shelfDrop(a) {
+    if (shelfBusy) return;
+    const reason = await uiPrompt('划掉这张帮帮条？', '', { placeholder: '原因（可留空）' });
+    if (reason === null || shelfBusy) return;
+    shelfBusy = true;
+    try { await memFetch('/shelf/asks/' + encodeURIComponent(a.id), shelfJson('PATCH', { status: 'dropped', reason })); await shelfRefresh(); }
+    catch (e) { shelfStatus('划掉失败：' + e.message); }
+    finally { shelfBusy = false; }
+  }
+
   async function memSyncAll() {
     if (memSyncBusy || !memSrvReady() || document.hidden) return;
     memSyncBusy = true;
