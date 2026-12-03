@@ -22,7 +22,7 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
   async function ownerProgress(list) {
     const dir = path.join(DATA, 'companions');
     const ids = await fs.readdir(dir).catch(e => { if (e.code === 'ENOENT') return []; throw e; });
-    const progress = {};
+    const progress = Object.create(null);
     for (const cid of ids.filter(validCid)) {
       const marks = await readMarks(cid), active = {};
       for (const b of list) if (integer(marks[b.id], 0, b.chars)) active[b.id] = marks[b.id];
@@ -34,7 +34,7 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
     return progress;
   }
   function position(b, next) {
-    return { nextStart: next, percent: Math.floor(100 * next / b.chars), segment: Math.floor(next / 6000) + 1, finished: next === b.chars };
+    return { nextStart: next, percent: Math.floor(100 * next / b.chars), segment: Math.floor(Math.min(next, b.chars - 1) / 6000) + 1, finished: next === b.chars };
   }
   async function readSegment(b, start, len) {
     if (!integer(start, 0, Number.MAX_SAFE_INTEGER) || !integer(len, 1, Number.MAX_SAFE_INTEGER)) fail(400, '阅读位置或长度不对');
@@ -62,8 +62,9 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
       return route('GET', u);
     }
     if (name === 'shelf_ask') {
+      if (!field(args.why, 1000)) fail(400, '请简单说明为什么想读');
       const r = await route('POST', new URL('http://x/shelf/asks'), { from: cid, fromName, what: args.what, doi: args.doi, url: args.url, why: args.why });
-      return { ask: r.ask };
+      return { ask: r.ask, ...(r.existing ? { existing: true } : {}) };
     }
     return lock(async () => {
       const list = await index();
@@ -269,6 +270,10 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
         if (p.length === 2 && method === 'POST') {
           const from = field(body.from, 64), what = field(body.what, 500);
           if (!/^[A-Za-z0-9_-]{1,64}$/.test(from) || !what) fail(400, '缺少角色或想找的资料');
+          const doi = field(body.doi, 300);
+          const same = rows.find(a => a.from === from && a.status === 'open' &&
+            (a.what.toLowerCase() === what.toLowerCase() || (doi && a.doi && a.doi.toLowerCase() === doi.toLowerCase())));
+          if (same) return { ask: same, existing: true };
           if (rows.filter(a => a.from === from && a.status === 'open').length >= 10) fail(429, '已有 10 张未完成的帮帮条');
           const a = { id: id('a_'), from, fromName: field(body.fromName, 60), what, doi: field(body.doi, 300), url: field(body.url, 2000), why: field(body.why, 1000), status: 'open', createdAt: now(), doneAt: null, bookId: null };
           await writeJson(asksFile, [...rows, a]); return { ask: a };
