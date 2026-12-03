@@ -25,10 +25,14 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
   async function cleanupUnlocked() {
     const entries = await fs.readdir(uploads, { withFileTypes: true }).catch(e => { if (e.code === 'ENOENT') return []; throw e; });
     let active = 0;
+    const liveBooks = new Set((await index()).map(b => b.id));
     for (const e of entries) {
       if (!e.isDirectory() || !valid(e.name, 'u_')) continue;
       const dir = uploadDir(e.name), m = await readJson(path.join(dir, 'meta.json'), null);
-      if (!m || now() - m.createdAt >= TTL) await fs.rm(dir, { recursive: true, force: true });
+      if (!m || now() - m.createdAt >= TTL) {
+        if (m && valid(m.bookId, 'b_') && !liveBooks.has(m.bookId)) await fs.rm(bookFile(m.bookId), { force: true });
+        await fs.rm(dir, { recursive: true, force: true });
+      }
       else if (!m.finished) active++;
     }
     return active;
@@ -98,7 +102,10 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
         if (p[3] === 'finish') {
           const list = await index(), rows = await reconcile(list, await asks());
           const existing = list.find(b => b.id === m.bookId);
-          if (existing) return { book: existing };
+          if (existing) {
+            if (!m.finished) { m.finished = true; await writeJson(metaFile, m); }
+            return { book: existing };
+          }
           if (m.finished) fail(409, '书已下架');
           const meta = metadata(body), chunks = [];
           for (let i = 0; i < m.parts; i++) {
@@ -114,7 +121,7 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
           const askId = body.askId || null;
           if (askId && !rows.some(a => a.id === askId && a.status === 'open')) fail(409, '这张帮帮条已处理或不存在');
           const sections = Array.isArray(body.sections) ? body.sections.slice(0, 500).filter(s => s && integer(s.start, 0, text.length - 1) && field(s.title, 200)).map(s => ({ title: field(s.title, 200), start: s.start })).sort((a, b) => a.start - b.start) : [];
-          const b = { id: m.bookId || id('b_'), ...meta, chars: text.length, bytes, truncated: body.truncated === true, sections, addedAt: now(), askId };
+          const b = { id: m.bookId || ('b_' + u.slice(2)), ...meta, chars: text.length, bytes, truncated: body.truncated === true, sections, addedAt: now(), askId };
           m.bookId = b.id; await writeJson(metaFile, m);
           await atomicText(bookFile(b.id), text);
           try { await writeJson(indexFile, [...list, b]); }
@@ -132,6 +139,10 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
         }
         if (p.length === 3 && method === 'DELETE') {
           await reconcile(list, await asks());
+          // Seal the receipt before removing a committed book, including interrupted finishes.
+          const receipt = path.join(uploadDir('u_' + b.id.slice(2)), 'meta.json');
+          const m = await readJson(receipt, null);
+          if (m && m.bookId === b.id && !m.finished) { m.finished = true; await writeJson(receipt, m); }
           await writeJson(indexFile, list.filter(x => x.id !== b.id));
           await fs.rm(bookFile(b.id), { force: true }); return { ok: true };
         }
