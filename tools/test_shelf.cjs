@@ -72,6 +72,11 @@ const path = require('node:path');
     clock += TTL; await shelf.cleanup();
     await assert.rejects(fs.stat(path.join(directDir,'shelf','uploads',expired.uploadId)),{code:'ENOENT'});
     await assert.rejects(shelf.route('POST',url('/shelf/upload/'+expired.uploadId+'/part'),{seq:0,text:'x'}),{status:404});
+    // Test the aggregate quota without writing a real 300 MB fixture.
+    await writeJson(path.join(directDir,'shelf','index.json'),[{id:'b_'+'0'.repeat(24),bytes:300*1024*1024}]);
+    const quota = await shelf.route('POST',url('/shelf/upload/start'),{parts:1,chars:1});
+    await shelf.route('POST',url('/shelf/upload/'+quota.uploadId+'/part'),{seq:0,text:'x'});
+    await assert.rejects(shelf.route('POST',url('/shelf/upload/'+quota.uploadId+'/finish'),{title:'quota'}),{status:413});
     console.log('shelf: ok');
   } finally { await new Promise(resolve=>server.close(resolve)); await fs.rm(dir,{recursive:true,force:true}); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
