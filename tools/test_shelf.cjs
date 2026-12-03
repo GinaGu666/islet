@@ -72,6 +72,8 @@ const path = require('node:path');
     assert.match(capped.error,/10/);
     const roleAsk = (await role('other','shelf_ask',{what:'role request',why:'blocked',from:'saturn',cid:'saturn'})).ask;
     assert.equal(roleAsk.from,'other');
+    const duplicate = await role('other','shelf_ask',{what:'role request',why:'retry'});
+    assert.equal(duplicate.ask.id,roleAsk.id); assert.equal(duplicate.existing,true);
     const counts = await call('GET','/shelf/status'); assert.equal(counts.openAsks,11);
     const listA = await role('saturn','shelf_list'), listB = await role('other','shelf_list');
     assert(listA.asks.every(a=>a.from==='saturn')); assert(listB.asks.every(a=>a.from==='other'));
