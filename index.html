@@ -384,7 +384,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .reply-actions button { border:0; background:transparent; color:var(--ink-3); padding:5px 8px; min-height:32px; font:inherit; font-size:12px; cursor:pointer; border-radius:10px; }
   .reply-actions button:active { background:var(--accent-weak); }
   .react-picker { display:flex; flex-wrap:wrap; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:2px; }
-  .react-picker[hidden] { display:none; }
+  .reply-actions[hidden], .react-picker[hidden] { display:none; }
   .react-picker button { min-width:36px; min-height:38px; font-size:19px; padding:4px; }
   .react-picker button[aria-pressed="true"] { background:var(--accent-weak); border:1px solid var(--line); }
   .reply-actions .react-selected { font-size:13px; min-width:35px; }
@@ -1050,7 +1050,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-04 · 表情位置优化</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-04 · 表情操作栏精简</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -3954,7 +3954,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     trigger.setAttribute('aria-expanded', 'false');
     const setPicker = open => { picker.hidden = !open; trigger.setAttribute('aria-expanded', String(open)); };
     const buttons = MESSAGE_REACTIONS.map(emoji => { const b = make(emoji, emoji); picker.appendChild(b); return [emoji, b]; });
-    let expected = m;
+    let expected = m, revealed = false;
+    const hasReaction = () => MESSAGE_REACTIONS.includes(expected.react);
+    const syncVisibility = () => { bar.hidden = !revealed && !hasReaction(); };
+    const dismiss = () => { revealed = false; setPicker(false); syncVisibility(); };
+    bar.dismissReplyActions = dismiss;
     function paint(next) {
       expected = next;
       const emoji = MESSAGE_REACTIONS.includes(next.react) ? next.react : '';
@@ -3962,16 +3966,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       trigger.classList.toggle('react-selected', !!emoji);
       trigger.setAttribute('aria-label', emoji ? '当前表情 ' + emoji + '，点击更换或取消' : '给回复点表情');
       for (const [e,b] of buttons) b.setAttribute('aria-pressed', String(emoji === e));
+      syncVisibility();
     }
     copy.onclick = () => navigator.clipboard.writeText(String((chunkMsgsSync(row.dataset.sid) || [])[+row.dataset.midx]?.content || expected.content || '')).then(() => toast('已复制')).catch(() => toast('复制失败'));
     trigger.onclick = () => setPicker(picker.hidden);
     const choose = async emoji => {
       if (reactionBusy) return;
       const next = await setMessageReaction(row.dataset.sid, +row.dataset.midx, expected, emoji);
-      if (next) { paint(next); setPicker(false); }
+      if (next) { paint(next); dismiss(); }
     };
     for (const [emoji,b] of buttons) b.onclick = () => choose(emoji);
     bar.append(copy, trigger, picker); row.appendChild(bar); paint(m);
+    const body = row.querySelector('.ai-text');
+    if (body) {
+      body.tabIndex = 0;
+      body.setAttribute('aria-description', '轻点回复正文或按回车，显示或隐藏复制和表情操作');
+      const toggleActions = () => { if (hasReaction()) return; if (revealed) dismiss(); else { revealed = true; syncVisibility(); } };
+      body.onclick = e => {
+        if (e.target.closest('a, button, img, input, textarea, select, label, [contenteditable], [role="button"]') || String(window.getSelection() || '')) return;
+        toggleActions();
+      };
+      body.onkeydown = e => {
+        if (e.target !== body || (e.key !== 'Enter' && e.key !== ' ')) return;
+        if (hasReaction()) return;
+        e.preventDefault(); toggleActions();
+        if (!bar.hidden) trigger.focus();
+      };
+    }
   }
   async function setMessageReaction(sid, idx, expected, emoji) {
     if (branchBusy || diaryRestoring || reactionBusy) return null;
@@ -8511,6 +8532,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     hide('msgmenu-overlay');
   };
 
+  // 点击别处收起临时操作栏；已有表情的回复始终保留操作栏。
+  document.addEventListener('click', e => {
+    const row = e.target.closest('.msg.ai');
+    $('chat').querySelectorAll('.reply-actions:not([hidden])').forEach(bar => {
+      if (bar.closest('.msg.ai') !== row && bar.dismissReplyActions) bar.dismissReplyActions();
+    });
+  });
   // 长按消息弹菜单：iOS 长按不触发 contextmenu，自己用触摸计时实现
   (() => {
     const chat = $('chat');
