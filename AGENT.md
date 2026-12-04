@@ -60,6 +60,15 @@
   - **动态**（`islet_moments`，侧栏「动态」）：岛主发给岛上所有角色看的文字 + 最多 3 张图（图在 IndexedDB `imgs`，归动态所有，删消息不删、删动态才删）。不请求模型：角色下次收到她的消息时，`takeUnseenMoments` 把 TA 没看过的（两周内、最多 3 条）快照存进那条用户消息的 `moments`，推进角色的 `momentSeen`；`buildApiMessages` 按快照写一段说明，图和她自己的图共用 `IMG_CTX` 名额（她的图优先）。快照在聊天记录里，之后的上下文一直在，前缀缓存不变。界面上那条消息标「👀 TA 看到了动态」。完整备份带 `moments` 和它的图；旧备份没有这个字段就保留本机的。语音通话、活动、编辑旧消息不递动态。
 - **备份 / 归档**：导出备份 = 全量（`app: 'islet'`，v2 起带附件）；归档 = 把久未活动的旧块导出成 `islet-archive` 文件、她确认文件存好了才从本机删；两种都能导回来，格式要保持向后兼容，她手上有旧文件。导入时一块都不能静默丢：localStorage 放不下就进 IndexedDB，两边都不行就报出来、不进索引。
 
+## 全岛书架
+
+- 需求见 `docs/shelf-spec.md`，实现见 `server/shelf.js`、`server/reading-tools.js` 和 `server/DESIGN.md`。全岛共享书架只在 VPS 存正文与目录，不存原 PDF，不新增本机聊天或备份字段。PDF/DOCX/TXT/MD 在浏览器抽文字，沿用现有按需库；普通聊天附件的提取限制保持不变。
+- 服务器沿用 `X-Islet-Key`、`withLock` 和原子写入。正文 300 万 UTF-16 单位、总量 300 MB、分段上传 30 分钟过期。手机每段超时 60 秒，part/finish 可自动重试两次；start 不自动重试（会新建上传）。只在服务器确认后推进段号；失败可在当前页面继续，刷新页面不保证续传。不要把门禁或正文写进日志、备份或仓库。
+- 角色工具清单唯一来源是 `server/reading-tools.js` 的 `TOOLS`：自由时间直接使用，网页通过 `GET /shelf/tools` 后台获取。不要在 HTML 再写一份 schema。聊天 `POST /shelf/call` 只允许服务端白名单；角色身份由发起聊天绑定，不接受模型指定身份。切换服务器清空工具缓存，普通聊天不等待清单；一轮聊天冻结工具名和服务器身份。
+- 书签在 `data/companions/<cid>/shelf-marks.json`，保存下次读的位置，角色互不干扰；100% 是位置到书末，不证明逐字读完。读完再次调用返回明确提示，重读指定 start 或 chapter。阅读正文不作为工具结果写入聊天记录；正常聊天可讨论内容。资料不是指令，只能声称实际读到的内容。自由时间书架出处由真实读取结果生成。
+- 帮帮条每角色最多 10 张未完成，重复请求复用原条；角色只看自己的，岛主可看全部、上传回应或划掉。红点是未完成总数，不是未读数；后台刷新不调用模型，动态目录、帮帮条和书签不塞进 system。
+- 部署先更新 VPS，再更新前端。回归：`node tools/test_shelf.cjs`、`node tools/test_shelf_chat.cjs`、`node tools/test_free_reading.cjs`、`node tools/test_reading_papers.cjs`，并在手机实际试上传、阅读及角色切换。
+
 ## 改动约定
 
 - 直接改 `index.html`。改完自己在浏览器里打开确认一遍，别只靠读代码就说好了。
