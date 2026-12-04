@@ -60,6 +60,11 @@ function extract(start,end) {
   vm.runInContext(logCode,ctx);
   assert(!JSON.stringify(ctx.toolLog).includes('shelf secret'));
   assert.equal(ctx.toolLog[0].result,'资料仅供本轮阅读，不存正文');
+  assert(ctx.names().has('board_read') && ctx.names().has('board_post'));
+  ctx.t={name:'board_read'};ctx.r={args:{text:'private board'},result:'private board',label:'看了黑板'};ctx.toolLog=[];
+  vm.runInContext(logCode,ctx);
+  assert.equal(ctx.toolLog[0].label,'看了黑板');assert(!JSON.stringify(ctx.toolLog).includes('private board'));
+  assert.equal(ctx.toolLog[0].result,'黑板内容不存入聊天');
   const prev = {url:config.url,key:config.key};
   config = {url:'https://third.test',key:'test'};
   await assert.rejects(ctx.callShelf('shelf_read',{},'old-chat',undefined,prev),/取消/);

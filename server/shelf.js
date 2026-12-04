@@ -70,6 +70,46 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
     }
     return lock(async () => {
       const list = await index();
+      if (name === 'board_read' || name === 'board_post') {
+        const file = path.join(root, 'board.json'), rateFile = path.join(root, 'board-rate.json');
+        const rows = await readJson(file, []);
+        if (name === 'board_read') {
+          const offset = args.offset ?? 0;
+          if (!integer(offset, 0, Number.MAX_SAFE_INTEGER)) fail(400, '分页位置不对');
+          let scope = rows;
+          if (args.thread != null) {
+            if (!valid(args.thread, 'p_') || !rows.some(p => p.id === args.thread)) fail(404, '帖子不存在或已被清理');
+            const ids = new Set([args.thread]);
+            // Follow nested replies, not just direct children. The stored list is oldest first.
+            for (const p of rows) if (ids.has(p.replyTo)) ids.add(p.id);
+            scope = scope.filter(p => ids.has(p.id));
+          }
+          if (args.bookId != null) {
+            if (!valid(args.bookId, 'b_')) fail(400, '书籍编号不对');
+            scope = scope.filter(p => p.bookId === args.bookId);
+          }
+          const posts = scope.slice().reverse().slice(offset, offset + 20).map(p => ({
+            id: p.id, fromName: p.fromName, text: p.text, replyTo: p.replyTo, bookId: p.bookId,
+            bookTitle: p.bookId ? (list.find(b => b.id === p.bookId) || {}).title || null : null, at: p.at,
+          }));
+          return { posts, nextOffset: offset + 20 < scope.length ? offset + 20 : null };
+        }
+        const text = typeof args.text === 'string' ? args.text.trim() : '';
+        if (!text || text.length > 800) fail(400, '留言须为 1–800 字');
+        if (args.replyTo != null && (!valid(args.replyTo, 'p_') || !rows.some(p => p.id === args.replyTo))) fail(404, '回复的帖子不存在');
+        if (args.bookId != null) getBook(list, args.bookId);
+        const at = now(), d = new Date(at), day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-');
+        // Separate daily counter survives trimming old posts; reserve before writing the post.
+        const saved = await readJson(rateFile, null);
+        const counts = Object.assign(Object.create(null), saved && saved.day === day ? saved.counts : {});
+        const count = counts[cid] || 0;
+        if (count >= 30) fail(429, '今天写得够多了');
+        counts[cid] = count + 1;
+        const post = { id: id('p_'), from: cid, fromName: field(fromName, 60) || cid, text, replyTo: args.replyTo ?? null, bookId: args.bookId ?? null, at };
+        await writeJson(rateFile, { day, counts });
+        await writeJson(file, [...rows, post].slice(-1000));
+        return { ok: true, id: post.id };
+      }
       if (name === 'shelf_list') {
         const marks = await readMarks(cid);
         const rows = (await reconcile(list, await asks())).filter(a => a.from === cid).sort((a,b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.createdAt - a.createdAt);
