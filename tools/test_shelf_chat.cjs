@@ -57,12 +57,12 @@ function extract(start,end) {
   // Check the actual tool log expression rather than testing a duplicate of it.
   const logCode = extract('            const shelfTool = shelfContext.names.has(t.name);','            extra.push({ role:');
   ctx.t = {name:'shelf_read'}; ctx.r = result; ctx.privateDiary = false; ctx.toolLog = []; ctx.shelfContext = {names:new Set(['shelf_read'])};
-  vm.runInContext(logCode,ctx);
+  vm.runInContext('{'+logCode+'}',ctx);
   assert(!JSON.stringify(ctx.toolLog).includes('shelf secret'));
   assert.equal(ctx.toolLog[0].result,'资料仅供本轮阅读，不存正文');
   assert(ctx.names().has('board_read') && ctx.names().has('board_post'));
   ctx.t={name:'board_read'};ctx.r={args:{text:'private board'},result:'private board',label:'看了黑板'};ctx.toolLog=[];
-  vm.runInContext(logCode,ctx);
+  vm.runInContext('{'+logCode+'}',ctx);
   assert.equal(ctx.toolLog[0].label,'看了黑板');assert(!JSON.stringify(ctx.toolLog).includes('private board'));
   assert.equal(ctx.toolLog[0].result,'黑板内容不存入聊天');
   const prev = {url:config.url,key:config.key};
