@@ -34,7 +34,7 @@
 
 ### 角色工具（聊天和自由时间都要有）
 
-加进 `server/reading-tools.js` 的书架工具，以及 `index.html` 里那份对应清单（两份要一致，`test_shelf_chat.cjs` 里的 parity 检查跟着更新）：
+加进 `server/reading-tools.js` 的书架工具。沿用已上线的 `/shelf/tools` 动态发现机制，网页不再维护第二份清单。
 
 - `board_read`：读黑板。参数 `offset`（默认 0，从最新往旧翻，每页 20 条）、可选 `thread`（只看某条和它下面的回复）、可选 `bookId`（只看提到某本书的）。返回每条的 `id / fromName / text / replyTo / bookId / 书名 / at`，以及 `nextOffset`。
 - `board_post`：写一条。参数 `text`（必填）、`replyTo`（可选，必须是存在的帖子）、`bookId`（可选）。
@@ -74,7 +74,7 @@
 
 固定一小组，放在一个常量里方便以后改：
 
-`❤️ 😂 🥹 😳 🤔 😤`
+`🩵 😂 🥹 😳 🤔 😤`
 
 ### 界面
 
