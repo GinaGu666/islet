@@ -45,6 +45,8 @@ function extract(a,b){const x=html.indexOf(a),y=html.indexOf(b,x+a.length);asser
   assert(!Object.hasOwn(ctx.messages[1],'react'));assert.equal(c.pendingReacts.length,0);
   await ctx.setReact('cold',0,old[0],'🩵');assert.equal(JSON.parse(cold.get('cold'))[0].react,'🩵');
   assert.equal(other.pendingReacts[0].emoji,'🩵');assert.equal(c.pendingReacts.length,0);
+  const continuation = await ctx.api([{role:'user',content:'earlier'},{role:'assistant',content:'unfinished'}],'cold');
+  assert(!JSON.stringify(continuation).includes('她刚给你的回复点了表情'));assert.equal(other.pendingReacts.length,1);
   // A role with no user message must not drain the queue into system.
   await ctx.api(JSON.parse(cold.get('cold')),'cold');assert.equal(other.pendingReacts.length,1);
   // Storage refusal does not mutate visible messages or pending queue.
@@ -59,5 +61,29 @@ function extract(a,b){const x=html.indexOf(a),y=html.indexOf(b,x+a.length);asser
   assert.equal(JSON.parse(cold.get('restored'))[0].react,'🩵');
   assert.equal(await ctx.restoreHot({id:'restored-hot'},raw.sessionMsgs.cold),'hot');
   assert.equal(JSON.parse(local.get('islet_s_restored-hot'))[0].react,'🩵');
+  // Exercise the actual export and import handlers, including id remapping.
+  let downloaded, importJob, reloaded=0, seq=0;
+  Object.assign(ctx,{
+    lsSet:(k,v)=>{local.set(k,v);return true;},loadChunk:async id=>id==='hot'?ctx.messages:JSON.parse(cold.get(id)),
+    allDiaries:async()=>[],collectAttachments:async()=>({}),moments:[],quotes:[],quotePeople:[],habits:[],
+    loadArenaLog:()=>[],readModelRoutes:()=>({}),readMemoryModels:()=>({}),dateStamp:()=> 'test',
+    downloadFile:(_,v)=>{downloaded=v;},updateBackupHint:()=>{},
+    FileReader:class {readAsText(file){this.result=file;importJob=this.onload();}},
+    validateDiaryBackup:d=>d,uiConfirm:async()=>true,uiAlert:async()=>{},stopDiaryJobs:()=>{},
+    HOT_CHUNKS:1,genId:()=> 'remapped-'+(++seq),restoreAttachments:async()=>{},replaceDiaryBackup:async()=>{},
+    sanitizeModelRoutes:()=>({}),sanitizeMemoryModels:()=>({}),removeChunkStore:async()=>{},
+    idbDel:async()=>{},location:{reload(){reloaded++;}},
+  });
+  vm.runInContext(extract('  async function exportBackup()','  // 归档：')+
+    extract('  async function storeChunkHot(','  let sessions =')+
+    ';globalThis.exportActual=exportBackup;globalThis.importActual=importBackup;',ctx);
+  await ctx.exportActual();const backup=downloaded;
+  assert.equal(JSON.parse(backup).sessionMsgs.cold[0].react,'🩵');
+  ctx.importActual({files:[backup],value:'backup.json'});await importJob;
+  assert.equal(reloaded,1);
+  const restored=JSON.parse(local.get('islet_idx')).find(x=>x.companionId==='b');
+  assert(restored.id.startsWith('remapped-'));
+  assert.equal(JSON.parse(local.get('islet_s_'+restored.id))[0].react,'🩵');
+  assert.equal(JSON.parse(local.get('islet_companions'))[1].pendingReacts[0].emoji,'🩵');
   console.log('message reactions: ok');
 })().catch(e=>{console.error(e);process.exitCode=1;});
