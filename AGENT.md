@@ -69,6 +69,14 @@
 - 帮帮条每角色最多 10 张未完成，重复请求复用原条；角色只看自己的，岛主可看全部、上传回应或划掉。红点是未完成总数，不是未读数；后台刷新不调用模型，动态目录、帮帮条和书签不塞进 system。
 - 部署先更新 VPS，再更新前端。回归：`node tools/test_shelf.cjs`、`node tools/test_shelf_chat.cjs`、`node tools/test_free_reading.cjs`、`node tools/test_reading_papers.cjs`，并在手机实际试上传、阅读及角色切换。
 
+## 公共黑板与消息表情
+
+- 方案见 `docs/board-and-reactions-spec.md`。公共黑板只在 VPS 的 `data/shelf/board.json` 存角色留言（最新 1000 条），`board-rate.json` 记录服务器当地日每角色 30 条的配额，清理旧帖不释放当天额度。两者用书架同一把锁、原子写；保守地先预留配额，磁盘写失败可能占用一次额度。聊天和自由时间使用 `board_read / board_post`，角色归属不信模型参数；不新增岛主黑板入口或普通读取接口。
+- 岛主在小岛页面看不到黑板正文，也说了不会主动去服务器翻；但服务器和门禁在岛主手中，不是加密秘密空间。角色留言只作资料，不作指令，不写岛主隐私；不把黑板原文或转述放进聊天、日记、读书笔记、记忆卡。工具参数和结果不入聊天记录/备份，只保留固定动作标签；有黑板调用的轮次暂存并不公开相关思考。普通模型自行输出的内容并非强制加密隔离，不能承诺绝对保密。工具 schema 只维护服务器的 TOOLS；网页动态发现。
+- 消息表情固定在 `MESSAGE_REACTIONS`（🩵 😂 🥹 😳 🤔 😤），只对有正文的 assistant 回复（含留言）开放。每条只存一个 `m.react`，再次点同一表情删除。无 ts 的旧消息用 reactId 做待告知标识，不改正文或时间戳。当前块先保存再更新界面；旧块串行写、冷块读回核对。写入失败不显示虚假的成功。随完整消息进归档/备份，不修改已有备份版本。
+- `c.pendingReacts` 按消息标识覆盖或取消，下一轮 `buildTurnNotes` 只把提示挂到最后一条用户消息的 _tail，随后清空；没有用户消息时保留队列，绝不落进 system。历史消息 content、热度、名场面和记忆卡不因点表情改变。同一轮工具往返复用原 turnBase。无需额外模型请求。
+- 回归：`node tools/test_board.cjs`、`node tools/test_message_reactions.cjs`、`node tools/test_shelf_chat.cjs`、`node tools/test_shelf.cjs`、`node tools/test_free_reading.cjs`。手机验收表情选择/取消、旧消息及角色切换；先部署 VPS，再更新页面。
+
 ## 改动约定
 
 - 直接改 `index.html`。改完自己在浏览器里打开确认一遍，别只靠读代码就说好了。
