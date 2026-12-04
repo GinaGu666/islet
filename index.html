@@ -3172,8 +3172,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return next;
   }
   // 生成途中换了块 / 切了角色，回复要写回它原来所属的块
-  async function appendToChunk(sid, msg) { return withChunkWrite(sid, async () => { const x = sessions.find(y => y.id === sid); if (!x) return; const old = sid === currentId ? messages : await loadChunk(sid); if (!sessions.includes(x)) return; old.push(msg); if (await saveChunk(sid, old)) { x.count = old.length; x.updated = Date.now(); saveIndex(); if (sid !== currentId) chunkCache.delete(sid); } }); }
-  async function updateLastInChunk(sid, content, source) { return withChunkWrite(sid, async () => { const x = sessions.find(y => y.id === sid); if (!x) return; const old = sid === currentId ? messages : await loadChunk(sid); if (sessions.includes(x) && old.length && old[old.length - 1].role === 'assistant') { old[old.length - 1].content = content; if (source) Object.assign(old[old.length - 1], source); await saveChunk(sid, old); if (sid !== currentId) chunkCache.delete(sid); } }); }
+  async function appendToChunk(sid, msg) { return withChunkWrite(sid, async () => { const x = sessions.find(y => y.id === sid); if (!x) return; let old = sid === currentId ? messages : await loadChunk(sid); if (!sessions.includes(x)) return; if (sid === currentId) old = messages; old.push(msg); if (await saveChunk(sid, old)) { x.count = old.length; x.updated = Date.now(); saveIndex(); if (sid !== currentId) chunkCache.delete(sid); } }); }
+  async function updateLastInChunk(sid, content, source) { return withChunkWrite(sid, async () => { const x = sessions.find(y => y.id === sid); if (!x) return; let old = sid === currentId ? messages : await loadChunk(sid); if (sid === currentId) old = messages; if (sessions.includes(x) && old.length && old[old.length - 1].role === 'assistant') { old[old.length - 1].content = content; if (source) Object.assign(old[old.length - 1], source); await saveChunk(sid, old); if (sid !== currentId) chunkCache.delete(sid); } }); }
   // 当前块写满了：封块、开新块。界面上什么都不变，下一条消息落进新块
   function rolloverChunk() {
     const cid = activeCompanionId;
@@ -3931,6 +3931,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const queue = (Array.isArray(c.pendingReacts) ? c.pendingReacts : []).filter(x => x && x.msgTs !== key);
     if (m.react) queue.push({ msgTs: key, emoji: m.react, excerpt: reactionExcerpt(m) });
     return queue;
+  }
+  function forgetRemovedReactions(c, removed) {
+    if (!c || !Array.isArray(c.pendingReacts)) return;
+    const keys = new Set(removed.filter(m => m && m.role === 'assistant').map(reactionMessageKey));
+    const next = c.pendingReacts.filter(r => r && !keys.has(r.msgTs));
+    if (next.length !== c.pendingReacts.length) { c.pendingReacts = next; saveCompanions(); }
   }
   function takeReactionNotes(c) {
     const rows = Array.isArray(c.pendingReacts) ? c.pendingReacts.filter(r => r && MESSAGE_REACTIONS.includes(r.emoji) && typeof r.excerpt === 'string') : [];
@@ -5513,7 +5519,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const _start = ctxStart(_up + _all.length);
     if (_start < _up) _all = (await riverTail(sid, _up - _start)).concat(_all);
     const win = _start < _up ? _all : _all.slice(_start - _up);
-    let turnNotes = buildTurnNotes(sid, win.some(m => m.role === 'user'));
+    let turnNotes = buildTurnNotes(sid, win.length > 0 && win[win.length - 1].role === 'user');
     // 聊天中途新记的卡（remember 工具、后台蒸馏）先不进 system：system 在缓存最前面，多一张卡整段四万多 token 就得按写入价重算。
     // 先挂在末尾【此刻】里；等缓存反正要失效时（隔了 5 分钟以上、或历史窗口挪了一段）再并进 system。
     const _fc = sessionCompanion(sid == null ? currentId : sid);
@@ -6316,7 +6322,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     $('edit-bar').classList.add('hidden');
   }
 
-  function onSend() { if (reactionBusy) { toast('正在保存表情'); return; } if (branchBusy) return; if (isLoading) { if (currentAbort) currentAbort.abort(); return; } sendMessage(); }
+  function onSend() { if (branchBusy) return; if (isLoading) { if (currentAbort) currentAbort.abort(); return; } if (reactionBusy) { toast('正在保存表情'); return; } sendMessage(); }
 
   function sendMessage() {
     if (branchBusy || reactionBusy) return;
@@ -6346,8 +6352,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         if (docs) messages[idx].files = (messages[idx].files || []).concat(docs);
         const removed = messages.slice(idx + 1);
         messages.length = idx + 1;   // 之后的消息作废，从这里重新生成
-        saveCurrent(); renderAll();
-        purgeAttachments(removed);
+        if (saveCurrent()) forgetRemovedReactions(sessionCompanion(currentId), removed);
+        renderAll(); purgeAttachments(removed);
         generateAssistant();
         return;
       }
@@ -6414,7 +6420,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const res = await streamCompletion(model, turnBase.concat(extra), myAbort.signal, onReason, onContent, onServed, { tools, toolChoice: rounds >= MAX_TOOL_ROUNDS ? 'none' : 'auto' });
       if (holdReason) {
         const privateCall = (res.toolCalls || []).some(t => /^(read_diary|share_diary|board_read|board_post)$/.test(t.name));
-        if (privateCall) diaryReasonPrivate = true;   // 后续轮次已经接触日记，也不公开思考
+        if (privateCall) diaryReasonPrivate = true;   // 后续轮次已经接触日记或黑板，也不公开思考
         else if (res.ended === 'done' && (!res.finish || ['stop', 'tool_calls'].includes(res.finish))) reasoningText += pendingReason;
         pendingReason = ''; h.thinkBody.textContent = reasoningText;
         if (!reasoningText) { stopTimer(); thinkStart = null; finalSec = null; h.thinkEl.classList.add('hidden'); }
@@ -6542,7 +6548,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       setReplyProvider(h, last.model || model, last.providerName);
     }
     if (currentAbort === myAbort) { setLoading(false); currentAbort = null; }
-    if (sid === currentId) { last.content = contentText; saveCurrent(); }
+    if (sid === currentId) { last.content = contentText; if (saveCurrent()) attachReplyReactions(h.row, last); }
     else if (sessions.find(s => s.id === sid)) updateLastInChunk(sid, contentText, { cacheUsage: last.cacheUsage, ...(continued ? { providerName: last.providerName, generationId: last.generationId, model: last.model, reqModel: last.reqModel } : {}) }).catch(() => {});   // 续写途中被切走：写回原块，别丢
   }
 
@@ -6551,7 +6557,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const last = messages[messages.length - 1], cacheUsage = last && last.role === 'assistant' && Array.isArray(last.cacheUsage) ? last.cacheUsage.slice() : [];
     if (messages.length && messages[messages.length - 1].role === 'assistant') messages.pop();
     if (h && h.row && h.row.parentNode) h.row.remove();
-    saveCurrent();
+    if (saveCurrent() && last) forgetRemovedReactions(sessionCompanion(currentId), [last]);
     generateAssistant(cacheUsage);
   }
 
