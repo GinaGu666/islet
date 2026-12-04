@@ -46,7 +46,9 @@ function createShelf({ DATA, readJson, writeJson, withLock, now = Date.now }) {
     if (end < at) end = at;
     // A one-unit request cannot fit a non-BMP character; give an explicit error, never a stuck cursor.
     if (at < full.length && end === at) fail(400, '长度太短，不能切开一个字符，请增大 len');
-    return { bookId: b.id, title: b.title, start: at, text: full.slice(at, end), next: end < full.length ? end : null, chars: full.length };
+    const finished = end === full.length;
+    return { bookId: b.id, title: b.title, start: at, text: full.slice(at, end), next: finished ? null : end, chars: full.length, finished,
+      ...(at === full.length ? { message: '已到书末，没有更多正文；如需重读，请指定 start 或 chapter。' } : finished ? { message: '这是最后一段，已到书末。' } : {}) };
   }
   // Model-facing API: identity comes from the caller, not model arguments. Never dispatch owner writes.
   async function runTool(name, args, { cid, fromName } = {}) {
