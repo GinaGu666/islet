@@ -99,10 +99,10 @@ VPS 上的 islet-server（Node，无依赖）
 
 完整需求见 [docs/shelf-spec.md](../docs/shelf-spec.md)。正文与目录保存在 VPS 的 `data/shelf/`，不存原 PDF，不进聊天备份。角色书签在 `data/companions/<cid>/shelf-marks.json`：每本书保存下一次阅读的文字偏移，单位为 JS UTF-16；100% 表示位置到末尾，不代表已经逐字读完。聊天与自由时间复用同一个角色的书签；显式跳章或回读会改变位置。
 
-- 门禁沿用 `X-Islet-Key`；浏览器只把 PDF/DOCX/TXT/MD 提取的文字分段送上来。部署先更新 VPS，再更新前端。
+- 门禁沿用 `X-Islet-Key`；浏览器只把 PDF/DOCX/TXT/MD 提取的文字分段送上来。每段及 finish 超时 60 秒，临时网络错误最多重试两次，start 不自动重试。部署先更新 VPS，再更新前端。
 - 岛主接口：`GET /shelf`（目录、帮帮条、各角色进度），`GET /shelf/status`（未完成帮帮条数量），上传 start/part/finish、编辑/下架、搜索与分段阅读。
-- 角色接口：`POST /shelf/call`（`{cid,fromName,name,args}`）；只转发 reading-tools 的白名单工具，前端将 cid 绑定到发起请求的聊天，模型参数不能更改角色归属。自由时间直接调用同一 dispatcher。聊天同时提供现有网页/论文工具，供角色在求助前查找合法公开版本。
-- `shelf_list` 按页返回书目、章节和该角色自己的帮帮条；`shelf_read` 最多 6000 字，默认从书签接着读；`shelf_search` 搜目录或正文；`shelf_ask` 仅留自己的求助，重复的未完成条子复用原条。角色不能调用岛主的上传/删除/改状态接口。
+- 角色接口：`POST /shelf/call`（`{cid,fromName,name,args}`）；只转发 reading-tools 的白名单工具，前端将 cid 绑定到发起请求的聊天，模型参数不能更改角色归属。自由时间直接调用同一 dispatcher。聊天同时提供现有网页/论文工具，供角色在求助前查找合法公开版本。网页通过 GET /shelf/tools 后台获取同一份工具清单，不复制 schema。
+- `shelf_list` 按页返回书目、章节和该角色自己的帮帮条；`shelf_read` 最多 6000 字，默认从书签接着读；到末尾明确返回 finished 和提示；`shelf_search` 搜目录或正文；`shelf_ask` 仅留自己的求助，重复的未完成条子复用原条。角色不能调用岛主的上传/删除/改状态接口。
 - 工具返回的原文不写进聊天工具日志；正常对话中角色仍可讨论、引用自己实际读到的内容。自由时间的书架出处由真实读取结果生成「书架：书名」，不相信模型虚构的书架来源。
 - 红点表示未完成帮帮条总数，不是未读消息数；打开页面、回前台、每 3 分钟、打开侧栏及成功留条时刷新，不额外请求模型。不将动态目录或进度放进 system，避免破坏缓存前缀。
 
