@@ -384,10 +384,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .reply-actions button { border:0; background:transparent; color:var(--ink-3); padding:5px 8px; min-height:32px; font:inherit; font-size:12px; cursor:pointer; border-radius:10px; }
   .reply-actions button:active { background:var(--accent-weak); }
   .react-picker { display:flex; flex-wrap:wrap; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:2px; }
-  .react-picker[hidden], .reply-actions .react-badge[hidden] { display:none; }
+  .react-picker[hidden] { display:none; }
   .react-picker button { min-width:36px; min-height:38px; font-size:19px; padding:4px; }
-  .react-picker button[aria-pressed="true"], .reply-actions .react-badge { background:var(--accent-weak); border:1px solid var(--line); }
-  .reply-actions .react-badge { font-size:17px; margin-left:auto; min-width:35px; }
+  .react-picker button[aria-pressed="true"] { background:var(--accent-weak); border:1px solid var(--line); }
+  .reply-actions .react-selected { font-size:17px; min-width:35px; }
   .ai-text em, .bubble em { font-family: var(--italic); letter-spacing: normal; }
   .ai-text.err { color: var(--danger); white-space: pre-wrap; }
   .request-error { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; min-width: 0; }
@@ -1050,7 +1050,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-04 · 黑板 · 消息表情</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-04 · 表情位置优化</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -3951,25 +3951,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const make = (text, label, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); if (cls) b.className = cls; return b; };
     const copy = make('复制', '复制回复'), trigger = make('表情', '给回复点表情'), picker = document.createElement('div');
     picker.className = 'react-picker'; picker.hidden = true;
-    const badge = make('', '当前表情，点击取消', 'react-badge'); badge.hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    const setPicker = open => { picker.hidden = !open; trigger.setAttribute('aria-expanded', String(open)); };
     const buttons = MESSAGE_REACTIONS.map(emoji => { const b = make(emoji, emoji); picker.appendChild(b); return [emoji, b]; });
     let expected = m;
     function paint(next) {
       expected = next;
       const emoji = MESSAGE_REACTIONS.includes(next.react) ? next.react : '';
-      badge.textContent = emoji; badge.hidden = !emoji;
+      trigger.textContent = emoji || '表情';
+      trigger.classList.toggle('react-selected', !!emoji);
+      trigger.setAttribute('aria-label', emoji ? '当前表情 ' + emoji + '，点击更换或取消' : '给回复点表情');
       for (const [e,b] of buttons) b.setAttribute('aria-pressed', String(emoji === e));
     }
     copy.onclick = () => navigator.clipboard.writeText(String((chunkMsgsSync(row.dataset.sid) || [])[+row.dataset.midx]?.content || expected.content || '')).then(() => toast('已复制')).catch(() => toast('复制失败'));
-    trigger.onclick = () => { picker.hidden = !picker.hidden; };
+    trigger.onclick = () => setPicker(picker.hidden);
     const choose = async emoji => {
       if (reactionBusy) return;
       const next = await setMessageReaction(row.dataset.sid, +row.dataset.midx, expected, emoji);
-      if (next) { paint(next); picker.hidden = true; }
+      if (next) { paint(next); setPicker(false); }
     };
     for (const [emoji,b] of buttons) b.onclick = () => choose(emoji);
-    badge.onclick = () => { if (expected.react) choose(expected.react); };
-    bar.append(copy, trigger, picker, badge); row.appendChild(bar); paint(m);
+    bar.append(copy, trigger, picker); row.appendChild(bar); paint(m);
   }
   async function setMessageReaction(sid, idx, expected, emoji) {
     if (branchBusy || diaryRestoring || reactionBusy) return null;
