@@ -1859,6 +1859,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const items = new Map(epubElements(manifest,'item').map(n=>[n.getAttribute('id'),n]));
     const order = epubElements(spine,'itemref');
     if (!order.length || order.length > 10000) throw new Error('EPUB 阅读顺序无效或章节过多');
+    // Prefer real EPUB 3 navigation or EPUB 2 NCX labels for spine files.
+    // Fragment-level headings are still derived from the actual extracted text.
+    const toc = new Map();
+    const remember = (base, href, title) => {
+      try {
+        const path = epubResolve(base, href), label = String(title || '').replace(/\s+/g,' ').trim().slice(0,160);
+        if (label && !toc.has(path)) toc.set(path,label);
+      } catch (_) {} // Optional links may lead outside the book.
+    };
+    try {
+      const nav = [...items.values()].find(n => (n.getAttribute('properties') || '').split(/\s+/).includes('nav'));
+      if (nav) {
+        const path = epubResolve(opfPath,nav.getAttribute('href'));
+        const doc = epubXml(await read(path),'EPUB 导航');
+        const list = epubElements(doc,'nav').find(n => (n.getAttributeNS('http://www.idpf.org/2007/ops','type') || n.getAttribute('epub:type') || '').split(/\s+/).includes('toc'));
+        if (list) for (const n of epubElements(list,'a')) remember(path,n.getAttribute('href'),n.textContent);
+      }
+      const ncx = items.get(spine.getAttribute('toc')) || [...items.values()].find(n => n.getAttribute('media-type') === 'application/x-dtbncx+xml');
+      if (ncx) {
+        const path = epubResolve(opfPath,ncx.getAttribute('href')), doc = epubXml(await read(path),'EPUB NCX 目录');
+        for (const p of epubElements(doc,'navPoint')) {
+          const label = Array.from(p.children).find(n => n.localName === 'navLabel');
+          const content = Array.from(p.children).find(n => n.localName === 'content');
+          if (label && content) remember(path,content.getAttribute('src'),label.textContent);
+        }
+      }
+    } catch (_) {} // A missing or malformed optional TOC does not prevent reading the spine.
     const encrypted = new Set();
     if (entries.has('META-INF/encryption.xml')) {
       const enc = epubXml(await read('META-INF/encryption.xml'),'EPUB 加密清单');
@@ -1879,8 +1906,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (chapter.text.trim()) {
         if (out) out += '\n\n';
         const start = out.length;
-        const heads = chapter.headings.length ? chapter.headings : [{title:'第 ' + (readCount+1) + ' 部分',start:0}];
-        if (heads[0].start > 0) heads.unshift({title:heads[0].title,start:0});
+        const label = toc.get(path);
+        const heads = chapter.headings.slice();
+        if (!heads.length) heads.push({title:label || '第 ' + (readCount+1) + ' 部分',start:0});
+        else if (label && heads[0].start === 0) heads[0] = {title:label,start:0};
+        else if (label && heads[0].start > 0 && heads[0].title !== label) heads.unshift({title:label,start:0});
         for (const h of heads) if (shelf.sections.length < 500 && start+h.start < 3000000 && h.start < chapter.text.length) shelf.sections.push({title:h.title,start:start+h.start});
         out += chapter.text;
       }
