@@ -2552,7 +2552,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   let editingCompanionId = null;// 记忆面板里正在编辑的角色（与对话解耦）
 
   /* ---------- 初始化 ---------- */
-  window.onload = () => {
+  window.onload = async () => {
+    try { await recoverCompanionMerge(); } catch (e) { await uiAlert('角色合并恢复失败，请保留数据并使用备份恢复', { sub: String(e.message || e) }); return; }
     applyBear();
     apiKey = localStorage.getItem('or_key') || '';
     RETIRED_CC_KEYS.forEach(k => localStorage.removeItem(k));
@@ -3312,6 +3313,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!$('memory-overlay').classList.contains('show')) { switchCompanion(c.id); closeDrawer(); }   // 从抽屉加的：直接进 TA 的空间
   }
 
+  const MERGE_JOURNAL = 'islet-companion-merge-journal';
+  async function recoverCompanionMerge() {
+    const j = await idbGet('imports', MERGE_JOURNAL);
+    if (!j) return;
+    if (localStorage.getItem('islet_merge_commit') !== j.token) {
+      await replaceDiaryBackup(j.rows);
+      for (const [key,value] of Object.entries(j.old)) {
+        if (value == null) localStorage.removeItem(key); else localStorage.setItem(key,value);
+      }
+    }
+    await idbDel('imports', MERGE_JOURNAL);
+    localStorage.removeItem('islet_merge_commit');
+  }
   // Move ownership, not message payloads: preserve chunk IDs, attachments and fork references.
   function planCompanionMerge(source, target) {
     const next = JSON.parse(JSON.stringify(target));
@@ -3402,18 +3416,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!memSrvReady() && (source.memSync || target.memSync || localStorage.getItem('islet_memsync_' + source.id) || localStorage.getItem('islet_memsync_off_' + source.id))) { toast('请先配置原记忆库服务器，避免遗漏服务器资产'); return; }
     branchBusy = true; diaryRestoring = true; renderBranchBar();
     $('msg-input').disabled = true; $('send-btn').disabled = true;
+    $('memory-overlay').inert = true;
     let oldRows, oldComp, oldIdx, oldSeen, staged = false, serverAttempted = false, committed = false;
     const seenKey = 'islet_notes_seen_' + target.id;
     const write = (key, value) => { localStorage.setItem(key, value); if (localStorage.getItem(key) !== value) throw new Error('本机写入核对失败'); };
-    const restore = (key, value) => { if (value == null) localStorage.removeItem(key); else write(key, value); };
     try {
       stopDiaryJobs();
       await Promise.allSettled([...diaryWriteQueues.values(), ...diaryJobs.values(), ...rebalanceJobs.values()]);
+      if (await idbGet('imports', MERGE_JOURNAL)) throw new Error('发现未清理的上次合并记录，请刷新页面恢复');
       for (const chunk of companionChunks(source.id).concat(companionChunks(target.id))) {
         const arr = chunk.id === currentId ? messages : await loadChunk(chunk.id);
         if (!Array.isArray(arr) || (Number.isFinite(chunk.count) && chunk.count !== arr.length)) throw new Error('聊天块读取不完整');
       }
       const plan = planCompanionMerge(source, target);
+      if (activeCompanionId === source.id && !riverChunks(target.id).length) throw new Error('请先打开目标角色一次，再重试合并');
       oldRows = await allDiaries();
       const rows = mergeCompanionDiaries(oldRows, source, target);
       if (!(await exportBackup())) throw new Error('备份未生成');
@@ -3422,21 +3438,34 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const nextComp = companions.filter(c => c !== source).map(c => c === target ? plan.next : c);
       const seen = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
       const noteIds = [...new Set([...seen(seenKey), ...seen('islet_notes_seen_' + source.id)])];
-      // Stage local writes and verify before contacting server. Keep original in-memory state until ACK.
-      staged = true;
-      await replaceDiaryBackup(rows);
-      write('islet_companions', JSON.stringify(nextComp));
-      write('islet_idx', JSON.stringify(plan.idx));
-      write(seenKey, JSON.stringify(noteIds));
+      // Contact the server before changing any local ownership. A timeout leaves both local roles intact.
       if (memSrvReady()) {
         serverAttempted = true;
         const snapshot = { ...memSnapshot(plan.next), freeTime: target.memSync === true, updatedAt: Date.now() };
         const result = await memFetch('/companions/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: source.id, target: target.id, snapshot }) }, 60000);
         if (!result || result.ok !== true || result.source !== source.id || result.target !== target.id) throw new Error('服务器没有确认合并');
       }
+      const token = genId(), oldActive = localStorage.getItem('islet_active_companion'), oldCur = localStorage.getItem('islet_cur');
+      // Journal in IndexedDB: a tab closing between diary and localStorage writes is recoverable.
+      const journal = { id: MERGE_JOURNAL, token, rows: oldRows, old: {
+        islet_companions: oldComp, islet_idx: oldIdx, [seenKey]: oldSeen, islet_active_companion: oldActive, islet_cur: oldCur
+      } };
+      await idbPut('imports', journal);
+      staged = true;
+      await replaceDiaryBackup(rows);
+      write('islet_companions', JSON.stringify(nextComp));
+      write('islet_idx', JSON.stringify(plan.idx));
+      write(seenKey, JSON.stringify(noteIds));
+      if (activeCompanionId === source.id) {
+        const last = riverChunks(target.id).slice(-1)[0];
+        write('islet_active_companion', target.id);
+        if (last) write('islet_cur', last.id);
+      }
+      write('islet_merge_commit', token);
       sessions = plan.idx; Object.assign(target, plan.next); companions = companions.filter(c => c !== source); committed = true;
       _tailCache = { key: '', msgs: [] }; _searchSeq++; _searchCache.clear(); bustCoreFreeze();
       memOwnCache.delete(source.id); memOwnCache.delete(target.id);
+      await idbDel('imports', MERGE_JOURNAL); localStorage.removeItem('islet_merge_commit');
       localStorage.removeItem('islet_memsync_' + target.id);
       if (activeCompanionId === source.id) enterCompanion(target.id);
       editingCompanionId = target.id;
@@ -3444,12 +3473,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       toast('已合并到「' + target.name + '」');
     } catch (e) {
       if (staged && !committed) {
-        try { restore('islet_companions', oldComp); restore('islet_idx', oldIdx); restore(seenKey, oldSeen); await replaceDiaryBackup(oldRows); }
+        try { await recoverCompanionMerge(); }
         catch (rollback) { await uiAlert('本机回滚未完成，请使用刚下载的备份恢复', { sub: String(rollback.message || rollback) }); }
       }
       await uiAlert(committed ? '合并已完成，界面刷新失败' : '未完成合并：' + (e.message || e), { sub: serverAttempted && !committed ? '服务器可能已复制资产。原角色保留，使用同一个目标重试不会重复搬运读书记录。' : '' });
     } finally {
-      branchBusy = false; diaryRestoring = false;
+      branchBusy = false; diaryRestoring = false; $('memory-overlay').inert = false;
       $('msg-input').disabled = false; $('send-btn').disabled = false; renderBranchBar();
       scheduleDiaryCatchup(activeCompanionId);
     }
