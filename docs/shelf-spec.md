@@ -29,6 +29,7 @@
 
 - **在浏览器里抽，服务器只收纯文字。** 原因：`server/` 是零依赖的（见 `server.js` 开头），不要为 PDF 引入库。小岛前端已经有 `extractDocText()`（pdf.js / mammoth 按需从 CDN 拉），直接复用。
 - 现有附件读 PDF 有上限（80 页、`MAX_DOC_CHARS` 两万字）。**书架上传要另给一个更大的上限**，比如 PDF 最多 1500 页、正文最多 300 万字；超出就截断并在目录里标 `truncated: true`。
+- EPUB（无 DRM 的电子书）使用浏览器原生 ZIP/Deflate 解压，按 OPF spine 顺序提取 XHTML/HTML 正文，读取书名作者、EPUB 2/3 目录标签和正文标题。不会上传原 EPUB、图片或加载书内外链；仍沿用纯文本上传接口与正文、章节数量限制。浏览器需支持 DecompressionStream 的 deflate-raw。
 - 扫描版 PDF 抽不出字时，照现有提示告诉岛主，不上架。
 - **不存原文件**，只存抽出来的文字（省 VPS 空间）。
 
