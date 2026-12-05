@@ -1050,7 +1050,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-04 · 表情操作栏精简</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-05 · 角色合并</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -1375,6 +1375,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
       <div class="field-head">
         <div class="field-label">角色名称</div>
+        <button class="comp-del" onclick="mergeCompanion(editingCompanionId)" aria-label="合并到其他角色">合并到其他角色</button>
         <button class="comp-del" onclick="deleteCompanion(editingCompanionId)" aria-label="删除该角色">删除角色</button>
       </div>
       <input class="field" id="companion-name-input" placeholder="给 TA 起个名字…" spellcheck="false">
@@ -3310,7 +3311,152 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     renderCompanionTabs(); loadMemoryForm(); renderDrawerCompanions();
     if (!$('memory-overlay').classList.contains('show')) { switchCompanion(c.id); closeDrawer(); }   // 从抽屉加的：直接进 TA 的空间
   }
+
+  // Move ownership, not message payloads: preserve chunk IDs, attachments and fork references.
+  function planCompanionMerge(source, target) {
+    const next = JSON.parse(JSON.stringify(target));
+    const branches = branchesOf(source.id);
+    const names = Object.assign({}, next.branchNames), merged = Object.assign({}, next.branchMerged);
+    const map = new Map(), used = new Set(branchesOf(target.id).map(b => b.id));
+    const takenNames = new Set(branchesOf(target.id).map(b => b.name));
+    for (const b of branches) {
+      let id; do { id = genId(); } while (used.has(id));
+      used.add(id); map.set(b.id, id);
+      const base = b.id === MAIN_BRANCH ? source.name : source.name + ' · ' + b.name;
+      let name = base, n = 2; while (takenNames.has(name)) name = base + ' (' + n++ + ')';
+      names[id] = name; takenNames.add(name);
+      // Prior merge counts referred to the old role's main line, not the target's.
+    }
+    next.branchNames = names; next.branchMerged = merged;
+    const idx = sessions.map(s => {
+      if (riverCid(s) !== source.id) return s;
+      const b = map.get(branchOf(s)), x = { ...s, companionId: target.id, branchId: b, branchName: names[b] };
+      if (s.parentBranchId) x.parentBranchId = map.get(s.parentBranchId) || map.get(MAIN_BRANCH);
+      return x;
+    });
+    // Deduplicate only equal, unlinked cards; keep distinct dates, pinned and fulfilled states.
+    const cards = [...(next.cards || []), ...(next.cardsArchived || [])];
+    const usedCards = new Set(cards.map(k => k.id));
+    const incoming = [...(source.cards || []), ...(source.cardsArchived || [])];
+    const linked = new Set(incoming.flatMap(k => k.prev ? [k.id, k.prev] : []));
+    const ids = new Map(), copies = new Map();
+    const key = k => JSON.stringify([k.t, k.date || '', k.d || 0, !!k.p, k.c || '', !!k.done]);
+    for (const k of incoming) {
+      const equal = !linked.has(k.id) && cards.find(t => !t.prev && key(t) === key(k));
+      if (equal) { ids.set(k.id, equal.id); continue; }
+      let id = k.id; while (!id || usedCards.has(id)) id = genId();
+      usedCards.add(id); ids.set(k.id, id);
+      const copy = { ...k, id }; copies.set(k.id, copy); cards.push(copy);
+    }
+    for (const k of incoming) {
+      const copy = copies.get(k.id);
+      if (copy && copy.prev) { if (ids.has(copy.prev)) copy.prev = ids.get(copy.prev); else delete copy.prev; }
+    }
+    next.cards = (next.cards || []).concat((source.cards || []).map(k => copies.get(k.id)).filter(Boolean)).sort((a,b) => b.d-a.d);
+    next.cardsArchived = (next.cardsArchived || []).concat((source.cardsArchived || []).map(k => copies.get(k.id)).filter(Boolean));
+    trimMemCards(next);
+    if (next.cards.length > MAX_CARDS) throw new Error('置顶记忆超过上限，请先整理');
+    const epis = next.epis || [], epiIds = new Set(epis.map(e => e.id));
+    for (const e of source.epis || []) {
+      if (epis.some(t => t.t === e.t && t.d === e.d && t.sid === e.sid)) continue;
+      let id = e.id; while (!id || epiIds.has(id)) id = genId();
+      epiIds.add(id); epis.push({ ...e, id });
+    }
+    if (epis.length > EPI_MAX) throw new Error('合并后大事记超过上限，请先整理（不会截断）');
+    next.epis = epis.sort((a,b) => b.d-a.d);
+    next.notes = (next.notes || []).concat(source.notes || []);
+    next.memUpdated = Date.now();
+    return { next, idx };
+  }
+  function mergeCompanionDiaries(rows, source, target) {
+    const map = new Map(rows.filter(r => r.companionId !== source.id).map(r => [r.id, r]));
+    for (const r of rows.filter(r => r.companionId === source.id)) {
+      const id = target.id + '|' + r.date, old = map.get(id);
+      const moved = { ...r, id, companionId: target.id };
+      if (!old || !old.entry) { if (!old || r.entry) map.set(id, moved); continue; }
+      if (!r.entry) continue;
+      if (old.entry.title === r.entry.title && old.entry.body === r.entry.body) continue;
+      const body = old.entry.body + '\n\n【' + source.name + ' · ' + r.entry.title + '】\n' + r.entry.body;
+      if (body.length > DIARY_MAX_BODY) throw new Error(r.date + ' 的两篇日记合并后超长，未截断，请先处理');
+      map.set(id, { ...old, entry: diaryEntry(old.entry.title, body), decidedAt: Math.max(old.decidedAt, r.decidedAt) });
+    }
+    return [...map.values()];
+  }
+  function companionMergeBusy() {
+    return branchBusy || isLoading || !!voiceCall || reactionBusy || ciBusy || histBusy || arenaBusy ||
+      diaryRestoring || memSyncBusy || memNotesBusy || $('tidy-btn').disabled ||
+      Object.values(distillState).some(x => x.st === 'running');
+  }
+  async function mergeCompanion(sourceId) {
+    if (companionMergeBusy()) { toast('先完成当前操作再合并'); return; }
+    const source = companions.find(c => c.id === sourceId);
+    if (!source) return;
+    const eligible = companions.filter(c => c !== source && companionModel(c) === companionModel(source));
+    if (!eligible.length) { toast('没有使用相同模型的其他角色'); return; }
+    const targetId = await uiChoice('把「' + source.name + '」合并到', eligible.map(c => [c.name, c.id]), { sub: '只显示使用相同模型的角色' });
+    const target = companions.find(c => c.id === targetId);
+    if (!target) return;
+    if (!(await uiConfirm('把「' + source.name + '」合并到「' + target.name + '」？', { sub: '所有聊天成为独立分支，记忆、日记和服务器资产迁移；目标角色的人设、关系设定与当前分支不变。先下载完整本机备份，再移除原角色。', ok: '备份并合并', danger: true }))) return;
+    if (companionMergeBusy() || !companions.includes(source) || !companions.includes(target) || companionModel(source) !== companionModel(target)) { toast('角色状态已变化，请重试'); return; }
+    if (source.hist && !source.hist.cleared) { toast('原角色有尚未清理的导入原文，请先完成历史提炼与备份'); return; }
+    if (!memSrvReady() && (source.memSync || target.memSync || localStorage.getItem('islet_memsync_' + source.id) || localStorage.getItem('islet_memsync_off_' + source.id))) { toast('请先配置原记忆库服务器，避免遗漏服务器资产'); return; }
+    branchBusy = true; diaryRestoring = true; renderBranchBar();
+    $('msg-input').disabled = true; $('send-btn').disabled = true;
+    let oldRows, oldComp, oldIdx, oldSeen, staged = false, serverAttempted = false, committed = false;
+    const seenKey = 'islet_notes_seen_' + target.id;
+    const write = (key, value) => { localStorage.setItem(key, value); if (localStorage.getItem(key) !== value) throw new Error('本机写入核对失败'); };
+    const restore = (key, value) => { if (value == null) localStorage.removeItem(key); else write(key, value); };
+    try {
+      stopDiaryJobs();
+      await Promise.allSettled([...diaryWriteQueues.values(), ...diaryJobs.values(), ...rebalanceJobs.values()]);
+      for (const chunk of companionChunks(source.id).concat(companionChunks(target.id))) {
+        const arr = chunk.id === currentId ? messages : await loadChunk(chunk.id);
+        if (!Array.isArray(arr) || (Number.isFinite(chunk.count) && chunk.count !== arr.length)) throw new Error('聊天块读取不完整');
+      }
+      const plan = planCompanionMerge(source, target);
+      oldRows = await allDiaries();
+      const rows = mergeCompanionDiaries(oldRows, source, target);
+      if (!(await exportBackup())) throw new Error('备份未生成');
+      if (!(await uiConfirm('备份已开始下载，文件保存好了吗？', { sub: '保存好再继续；若使用服务器，请确认服务器已更新到支持合并的版本。', ok: '已保存，继续', cancel: '取消' }))) return;
+      oldComp = localStorage.getItem('islet_companions'); oldIdx = localStorage.getItem('islet_idx'); oldSeen = localStorage.getItem(seenKey);
+      const nextComp = companions.filter(c => c !== source).map(c => c === target ? plan.next : c);
+      const seen = key => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
+      const noteIds = [...new Set([...seen(seenKey), ...seen('islet_notes_seen_' + source.id)])];
+      // Stage local writes and verify before contacting server. Keep original in-memory state until ACK.
+      staged = true;
+      await replaceDiaryBackup(rows);
+      write('islet_companions', JSON.stringify(nextComp));
+      write('islet_idx', JSON.stringify(plan.idx));
+      write(seenKey, JSON.stringify(noteIds));
+      if (memSrvReady()) {
+        serverAttempted = true;
+        const snapshot = { ...memSnapshot(plan.next), freeTime: target.memSync === true, updatedAt: Date.now() };
+        const result = await memFetch('/companions/merge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: source.id, target: target.id, snapshot }) }, 60000);
+        if (!result || result.ok !== true || result.source !== source.id || result.target !== target.id) throw new Error('服务器没有确认合并');
+      }
+      sessions = plan.idx; Object.assign(target, plan.next); companions = companions.filter(c => c !== source); committed = true;
+      _tailCache = { key: '', msgs: [] }; _searchSeq++; _searchCache.clear(); bustCoreFreeze();
+      memOwnCache.delete(source.id); memOwnCache.delete(target.id);
+      localStorage.removeItem('islet_memsync_' + target.id);
+      if (activeCompanionId === source.id) enterCompanion(target.id);
+      editingCompanionId = target.id;
+      renderAll(); renderCompanionTabs(); loadMemoryForm(); renderDrawerCompanions(); updatePill();
+      toast('已合并到「' + target.name + '」');
+    } catch (e) {
+      if (staged && !committed) {
+        try { restore('islet_companions', oldComp); restore('islet_idx', oldIdx); restore(seenKey, oldSeen); await replaceDiaryBackup(oldRows); }
+        catch (rollback) { await uiAlert('本机回滚未完成，请使用刚下载的备份恢复', { sub: String(rollback.message || rollback) }); }
+      }
+      await uiAlert(committed ? '合并已完成，界面刷新失败' : '未完成合并：' + (e.message || e), { sub: serverAttempted && !committed ? '服务器可能已复制资产。原角色保留，使用同一个目标重试不会重复搬运读书记录。' : '' });
+    } finally {
+      branchBusy = false; diaryRestoring = false;
+      $('msg-input').disabled = false; $('send-btn').disabled = false; renderBranchBar();
+      scheduleDiaryCatchup(activeCompanionId);
+    }
+  }
+
   async function deleteCompanion(id) {
+    if (branchBusy) return;
     if (companions.length <= 1) { toast('至少保留一个角色'); return; }
     const c = companions.find(x => x.id === id);
     if (!(await uiConfirm('删除角色「' + (c ? c.name : '') + '」？', { sub: 'TA 的人设、记忆、私密日记和所有对话都会一并删除，不可恢复。', ok: '删除', danger: true }))) return;
@@ -4823,7 +4969,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
 
   async function memSyncAll() {
-    if (memSyncBusy || !memSrvReady() || document.hidden) return;
+    if (branchBusy || memSyncBusy || !memSrvReady() || document.hidden) return;
     memSyncBusy = true;
     try {
       for (const c of companions.filter(x => x.memSync !== true && localStorage.getItem('islet_memsync_off_' + x.id))) await memSendOff(c);
@@ -4914,7 +5060,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const here = () => !isLoading && !voiceCall && currentId && sessionCompanion(currentId) && sessionCompanion(currentId).id === c.id && activeCompanionId === c.id && activeBranchFor(c.id) === MAIN_BRANCH;
     // 正在聊（最近 3 分钟有消息）就先不放，免得「你不在的时候」的留言插在对话中间
     const busyChatting = () => { const last = [...messages].reverse().find(m => !m.freeNote); return !!(last && Number.isFinite(last.ts) && Date.now() - last.ts < 3 * 60e3); };
-    if (memNotesBusy || !c || c.memSync !== true || !memSrvReady() || document.hidden || !here() || busyChatting()) return;
+    if (branchBusy || memNotesBusy || !c || c.memSync !== true || !memSrvReady() || document.hidden || !here() || busyChatting()) return;
     memNotesBusy = true;
     try {
       const j = await memFetch('/notes/' + encodeURIComponent(c.id));
