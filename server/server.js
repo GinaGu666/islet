@@ -167,6 +167,7 @@ async function readNow(cid) {
   if (!OR_KEY) throw httpError(503, '服务器没有配置 OPENROUTER_KEY');
   const snap = await readJson(path.join(dirOf(cid), 'snapshot.json'), null);
   if (!snap) throw httpError(404, '没有这个角色的记忆副本');
+  if (snap.mergedTo) throw httpError(409, '角色已合并');
   const readings = await readJson(path.join(dirOf(cid), 'readings.json'), []);
   const presence = await readJson(path.join(dirOf(cid), 'presence.json'), null).catch(() => null);
   const model = FREE_MODEL || snap.model || 'anthropic/claude-sonnet-4.6';
@@ -302,7 +303,7 @@ async function tick() {
   for (const cid of ids) {
     if (running.has(cid)) continue;
     const snap = await readJson(path.join(dirOf(cid), 'snapshot.json'), null).catch(() => null);
-    if (!snap || !snap.freeTime || !OR_KEY) continue;
+    if (running.has(cid) || !snap || !snap.freeTime || !OR_KEY) continue;
     const stateFile = path.join(dirOf(cid), 'state.json');
     const state = await readJson(stateFile, {}).catch(() => ({}));
     const every = cleanEvery(snap.freeEvery);
@@ -328,8 +329,11 @@ async function tick() {
     const presence = await readJson(path.join(dirOf(cid), 'presence.json'), null).catch(() => null);
     const later = postponeFor(presence);
     if (later) { await writeJson(stateFile, { ...state, nextAt: later }); continue; }
+    if (running.has(cid)) continue;
     running.add(cid);
     try {
+      const latest = await readJson(path.join(dirOf(cid), 'snapshot.json'), null);
+      if (!latest || !latest.freeTime || latest.mergedTo) continue;
       await readNow(cid);
       await writeJson(stateFile, { ...state, nextAt: tomorrowSlot(new Date(), every), every, lastReadDay: localDay(new Date()), lastOk: Date.now(), lastError: '' });
     } catch (e) {
@@ -386,10 +390,65 @@ async function gardenBottle(input) {
     return { status: res.status, ok: res.ok, data };
   } finally { bottleBusy = false; }
 }
+
+/* Copy first, retain the source as an inactive server backup. Retrying is safe:
+ * reading IDs and maximum book offsets are stable. Never expose private readings to the browser. */
+async function mergeCompanionData(source, target, body) {
+  if (!validId(source) || !validId(target) || source === target) throw httpError(400, '角色不对');
+  const next = cleanSnapshot(body.snapshot);
+  const ids = [source, target].sort();
+  if (running.has(source) || running.has(target)) throw httpError(409, '角色正在读书，请读完再合并');
+  // Reserve both IDs against manual and scheduled reading while merging.
+  running.add(source); running.add(target);
+  try {
+    return await withLock(ids[0], () => withLock(ids[1], () => withLock('shelf:shared', async () => {
+      const file = (cid, name) => path.join(dirOf(cid), name);
+      const src = await readJson(file(source, 'snapshot.json'), null);
+      if (src && src.mergedTo && src.mergedTo !== target) throw httpError(409, '原角色已合并到其他角色');
+      const dst = await readJson(file(target, 'snapshot.json'), null);
+      if (dst && dst.mergedTo) throw httpError(409, '目标角色已被合并');
+      if (dst && dst.updatedAt > next.updatedAt) throw httpError(409, '目标角色有更新的记忆副本');
+      const sr = await readJson(file(source, 'readings.json'), []);
+      const dr = await readJson(file(target, 'readings.json'), []);
+      const sm = await readJson(file(source, 'shelf-marks.json'), {});
+      const dm = await readJson(file(target, 'shelf-marks.json'), {});
+      const sp = await readJson(file(source, 'presence.json'), null);
+      const dp = await readJson(file(target, 'presence.json'), null);
+      const asksFile = path.join(DATA, 'shelf', 'asks.json');
+      const asks = await readJson(asksFile, []);
+      // Private originals stay server-side. Back up both roles before any writes.
+      const backup = path.join(DATA, 'companion-merge-backups', source + '-' + target + '-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex') + '.json');
+      await writeJson(backup, { source, target, src, dst, sr, dr, sm, dm, sp, dp, asks });
+      const readings = new Map(dr.map(r => [r.id, r]));
+      for (const r of sr) {
+        const old = readings.get(r.id);
+        if (!old) readings.set(r.id, r);
+        else if (r.noteDelivered && !old.noteDelivered) readings.set(r.id, { ...old, noteDelivered: true, noteDeliveredAt: r.noteDeliveredAt });
+      }
+      const marks = Object.assign(Object.create(null), dm);
+      for (const [id, offset] of Object.entries(sm)) if (Number.isFinite(offset)) marks[id] = Math.max(marks[id] || 0, offset);
+      await writeJson(file(target, 'readings.json'), [...readings.values()].sort((a,b) => b.at - a.at));
+      await writeJson(file(target, 'shelf-marks.json'), marks);
+      if (sp && (!dp || sp.lastChatAt > dp.lastChatAt)) await writeJson(file(target, 'presence.json'), sp);
+      // Historical blackboard posts keep original authors; open and completed requests follow the new owner.
+      if (asks.some(a => a.from === source)) await writeJson(asksFile, asks.map(a => a.from === source ? { ...a, from: target } : a));
+      await writeJson(file(target, 'snapshot.json'), next);
+      if (src) await writeJson(file(source, 'snapshot.json'), { ...src, freeTime: false, mergedTo: target });
+      // Source reading notes remain available for disaster recovery, but its old progress no longer appears on the shelf.
+      await writeJson(file(source, 'shelf-marks.json'), {});
+      return { ok: true, source, target };
+    })));
+  } finally { running.delete(source); running.delete(target); }
+}
+
 async function route(req, url) {
   const parts = url.pathname.split('/').filter(Boolean);
   if (req.method === 'GET' && url.pathname === '/health') return { ok: true, freeTime: !!OR_KEY };
   if (!keyOk(req)) throw httpError(401, '钥匙不对');
+  if (url.pathname === '/companions/merge' && req.method === 'POST') {
+    const body = await readBody(req);
+    return mergeCompanionData(body.source, body.target, body);
+  }
   if (url.pathname === '/shelf/tools' && req.method === 'GET') return { tools: readingTools.TOOLS };
   if (url.pathname === '/shelf/call' && req.method === 'POST') {
     const body = await readBody(req);
@@ -426,6 +485,7 @@ async function route(req, url) {
       const next = cleanSnapshot(await readBody(req));
       return withLock(cid, async () => {
         const old = await readJson(snapFile, null);
+        if (old && old.mergedTo) throw httpError(409, '角色已合并');
         if (old && old.updatedAt > next.updatedAt) throw httpError(409, '服务器上的副本更新');
         await writeJson(snapFile, next);
         return { ok: true, updatedAt: next.updatedAt, cards: next.cards.length, epis: next.epis.length };
