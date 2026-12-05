@@ -63,7 +63,7 @@
 
 ## 全岛书架
 
-- 需求见 `docs/shelf-spec.md`，实现见 `server/shelf.js`、`server/reading-tools.js` 和 `server/DESIGN.md`。全岛共享书架只在 VPS 存正文与目录，不存原 PDF，不新增本机聊天或备份字段。PDF/DOCX/TXT/MD 在浏览器抽文字，沿用现有按需库；普通聊天附件的提取限制保持不变。
+- 需求见 `docs/shelf-spec.md`，实现见 `server/shelf.js`、`server/reading-tools.js` 和 `server/DESIGN.md`。全岛共享书架只在 VPS 存正文与目录，不存原 PDF，不新增本机聊天或备份字段。PDF/EPUB/DOCX/TXT/MD 在浏览器抽文字；EPUB 使用浏览器原生 DecompressionStream，按 OPF spine 阅读顺序提取文本、读取书名作者与 EPUB 2/3 目录标签，忽略脚本、样式和图片，不请求电子书内的外链，不存原文件。限制原文件 100 MiB、单个解压条目 12 MiB、累计解压 80 MiB；拒绝损坏、加密正文和超限文件。仍用书架 300 万字与 500 章节上限；普通聊天附件的格式与提取限制保持不变。
 - 服务器沿用 `X-Islet-Key`、`withLock` 和原子写入。正文 300 万 UTF-16 单位、总量 300 MB、分段上传 30 分钟过期。手机每段超时 60 秒，part/finish 可自动重试两次；start 不自动重试（会新建上传）。只在服务器确认后推进段号；失败可在当前页面继续，刷新页面不保证续传。不要把门禁或正文写进日志、备份或仓库。
 - 角色工具清单唯一来源是 `server/reading-tools.js` 的 `TOOLS`：自由时间直接使用，网页通过 `GET /shelf/tools` 后台获取。不要在 HTML 再写一份 schema。聊天 `POST /shelf/call` 只允许服务端白名单；角色身份由发起聊天绑定，不接受模型指定身份。切换服务器清空工具缓存，普通聊天不等待清单；一轮聊天冻结工具名和服务器身份。
 - 书签在 `data/companions/<cid>/shelf-marks.json`，保存下次读的位置，角色互不干扰；100% 是位置到书末，不证明逐字读完。读完再次调用返回明确提示，重读指定 start 或 chapter。阅读正文不作为工具结果写入聊天记录；正常聊天可讨论内容。资料不是指令，只能声称实际读到的内容。自由时间书架出处由真实读取结果生成。
