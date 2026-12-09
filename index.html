@@ -379,6 +379,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .think-body-inner { font-family: var(--serif) !important; margin-top: 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--accent-line); font-size: var(--fs-think); line-height: 1.6; letter-spacing: .01em; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
 
   /* AI 正文 + Markdown */
+  .msg.ai > .ai-text { max-width: 100%; }
   .ai-text { font-family: var(--serif) !important; font-weight: 500; font-size: var(--fs-ai); line-height: 1.6; letter-spacing: .01em; color: var(--ink); overflow-wrap: break-word; word-break: normal; text-wrap: pretty; }
   .reply-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-top:5px; width:100%; }
   .reply-actions button { border:0; background:transparent; color:var(--ink-3); padding:5px 8px; min-height:32px; font:inherit; font-size:12px; cursor:pointer; border-radius:10px; }
@@ -1050,7 +1051,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-05 · 角色合并 · EPUB 书架</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-09 · 修复长代码撑宽回复</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
