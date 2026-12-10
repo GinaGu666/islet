@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
   await p.goto('file://' + path.join(__dirname, '..', 'index.html')); await p.waitForTimeout(800);
   const r = await p.evaluate(async () => {
     const c = sessionCompanion(currentId);
-    const cards = memCardsOf(c);
+    const cards = memCardStore(c);
     cards.push({ id: 'old1', t: '她喜欢钩针小熊', d: Date.now() - 86400e3 }, { id: 'vow1', t: '一起去看雪山', c: '约定', d: Date.now() - 86400e3 });
     messages.length = 0;
     messages.push({ role: 'user', content: '你好', time: '10:00', ts: Date.now() }, { role: 'assistant', content: '在呢' }, { role: 'user', content: '记住我爱吃草莓', time: '10:01', ts: Date.now() });
