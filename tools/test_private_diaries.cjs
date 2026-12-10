@@ -168,7 +168,7 @@ async function app(storage, db = new IDBFactory()) {
   await assert.rejects(r(`replaceDiaryBackup([{id:'bad',uncloneable:()=>{}}])`)); assert.equal((await r('allDiaries()')).length,1);
   // Catch-up reads cold chunks on the active branch, excludes other dates/branches, and decides only once.
   const b = await app(), q = b.run; b.w.priorDay = yesterday;
-  q(`companions[0].diaryEnabled=true;companions[0].diarySinceDay=priorDay;globalThis.n=0;globalThis.inputs=[];
+  q(`companions[0].diaryEnabled=true;companions[0].diarySinceDay=priorDay;globalThis.n=0;globalThis.inputs=[];globalThis.realChatOnce=chatOnce;
     sessions.push({id:'cold',companionId:'c1',first:0,count:2,cold:1});
     const ts=new Date(priorDay+'T12:00:00').getTime();
     sessions.push({id:'alternate',companionId:'c1',branchId:'other',first:0,count:1});
@@ -189,6 +189,19 @@ async function app(storage, db = new IDBFactory()) {
   await q(`persistDiaryDecision(companions[0],prior,null)`); assert.equal((await q('allDiaries()'))[0].entry.title,'主动写');
   await q('deleteCompanionDiaries("c1")'); q(`chatOnce=async()=>{n++;throw Error('temporary')}`); await q(`catchUpDiary('c1')`); await q(`catchUpDiary('c1')`); assert.equal(q('n'),3); assert.equal((await q('allDiaries()')).length,0);
   await q('renderDiaryStatus()');assert.equal(b.w.document.querySelector('#diary-status').dataset.phase,'failed');
+  // A provider error in a 200 response can arrive alongside parseable but incomplete diary text.
+  b.w.fetch = async () => new Response(JSON.stringify({ choices: [{
+    finish_reason: 'error', error: { code: 502, message: 'PRIVATE UPSTREAM TEXT' },
+    message: { content: '{"write":true,"title":"私密标题","body":"私密正文"}' }
+  }] }));
+  q('diaryFailures.clear(); chatOnce=realChatOnce');
+  await q(`catchUpDiary('c1')`);
+  await q('renderDiaryStatus()');
+  assert.equal((await q('allDiaries()')).length, 0);
+  assert.equal(b.w.document.querySelector('#diary-status').dataset.phase, 'failed');
+  assert.equal(b.w.document.querySelector('#diary-status-hint').textContent, '上游服务异常');
+  assert.match(b.w.lastToast, /上游服务异常/);
+  assert.doesNotMatch(b.w.lastToast, /200|PRIVATE UPSTREAM TEXT|私密正文/);
   // Disabling while the server is still generating prevents a late private write.
   q(`diaryFailures.clear();globalThis.release=null;chatOnce=()=>new Promise(resolve=>{release=resolve})`); const pending=q(`catchUpDiary('c1')`); await pause(); assert(q('!!release'));
   assert.equal(b.w.document.querySelector('#diary-status').dataset.phase,'deciding');assert(b.w.document.querySelector('#diary-status-hint').textContent.includes('保留页面'));

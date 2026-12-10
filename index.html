@@ -3905,10 +3905,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const effective = Number(code) >= 400 && Number(code) <= 599 ? Number(code) : status;
     const titles = { 400: '请求参数或上下文不符合要求', 401: '认证未通过', 402: '余额或计费限制', 403: '访问被拒绝', 404: '模型、地址或可用线路未找到', 408: '请求超时', 413: '请求内容过大', 422: '请求格式不符合要求', 429: '请求频率或额度受限', 500: '服务内部错误', 502: '上游服务异常', 503: '服务暂不可用', 504: '上游响应超时', 529: '上游服务繁忙' };
     const hints = { 400: '检查上游说明中的参数、上下文或输出长度限制。', 401: '检查对应线路的 API Key 或门禁凭证是否有效。', 402: '检查余额、Key 预算或计费额度；不一定是账户总余额不足。', 403: '检查模型权限、供应商限制及上游给出的拒绝原因。', 404: '检查模型 ID、接口地址和指定供应商是否可用。', 413: '尝试减少附件或上下文长度。', 429: '检查限额；若有建议等待时间，请等待后再试。' };
-    const summary = kind === 'network' ? '网络连接失败或中断' : kind === 'format' ? '接口返回格式异常' : kind === 'empty' ? '没有收到有效回复' : (titles[effective] || clean(type, 100) || '调用失败');
+    const statusSummary = titles[effective] || '';
+    const summary = kind === 'network' ? '网络连接失败或中断' : kind === 'format' ? '接口返回格式异常' : kind === 'empty' ? '没有收到有效回复' : (statusSummary || clean(type, 100) || '调用失败');
     let message = clean(fields.message);
     if (typeof data === 'string') message = clean(data.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '));
-    return { summary, kind, status, code, type, message: message || '上游未返回可读的错误说明。',
+    return { summary, statusSummary, kind, status, code, type, message: message || '上游未返回可读的错误说明。',
       upstreamMessage: clean(upstream.message), upstreamCode: clean(upstream.code, 160), param: clean(fields.param, 160),
       channel: ctx.channel, model: clean(ctx.model, 240), endpoint: diagnosticEndpoint(ctx), route: clean(ctx.route, 100), at: ctx.at,
       provider: clean(meta.provider_name || data && (data.provider || data.provider_name), 160),
@@ -4568,9 +4569,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return out.join('\n\n');
   }
   function diaryReady(c) { return !!(c && companions.includes(c) && !diaryRestoring && !diaryDeleted.has(c) && c.diaryEnabled === true && toolsActive() && modelSupportsTools(companionModel(c))); }
-  function setDiaryStatus(c, date, phase) {
+  function setDiaryStatus(c, date, phase, reason = '') {
     if (!diaryReady(c)) return;
-    diaryStatuses.set(c.id, { date, phase, seenDay: diaryDay() });
+    diaryStatuses.set(c.id, { date, phase, reason, seenDay: diaryDay() });
     if (c.id === activeCompanionId) renderDiaryStatus();
   }
   function updateDiaryStatusRestore() {
@@ -4591,7 +4592,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!box) return;
     if (!c || c.diaryEnabled !== true || c.diaryStatusHidden === true || diaryRestoring || diaryDeleted.has(c)) { box.style.display = 'none'; return; }
     box.style.display = '';
-    const draw = (phase, date) => {
+    const draw = (phase, date, reason = '') => {
       if (rev !== diaryStatusRevision || !companions.includes(c) || c.id !== activeCompanionId || c.diaryEnabled !== true || c.diaryStatusHidden === true) return;
       const labels = { checking: '正在确认保存状态', idle: '本日记日尚未写', queued: '等待聊天结束后处理', deciding: '正在判断要不要写', saving: '正在保存', saved: '已保存', skipped: 'TA 决定不写', failed: '尚未完成', unavailable: '暂不可用', unknown: '无法确认是否保存' };
       const busy = ['queued', 'deciding', 'saving'].includes(phase);
@@ -4600,6 +4601,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         : phase === 'unknown' ? '请检查本机存储后再确认'
         : phase === 'queued' ? '先正常聊天，回复结束后会单独处理日记'
         : busy ? '想等本次完成，请先保留页面'
+        : phase === 'failed' && reason ? reason
         : isLoading ? '当前聊天回复还在生成，请先等回复结束'
         : phase === 'checking' ? '正在读取本机保存结果'
         : phase === 'saved' ? '这一天已保存，可以关闭页面；正文仍私密'
@@ -4615,7 +4617,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     draw('checking', '');
     try {
       const date = (state && state.date) || diaryDay(), record = await idbGet('diaries', c.id + '|' + date);
-      draw(record ? (record.entry ? 'saved' : 'skipped') : state ? 'failed' : 'idle', date);
+      draw(record ? (record.entry ? 'saved' : 'skipped') : state ? 'failed' : 'idle', date, state && state.reason);
     } catch (e) { draw('unknown', ''); }
   }
   function diaryGuide() {
@@ -4901,6 +4903,19 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       setDiaryStatus(c, old.date, 'saved');
     }
   }
+  function diaryFailureReason(e) {
+    const f = e && e.requestFailure;
+    if (f) {
+      if (f.kind === 'network') return '网络连接中断';
+      if (f.kind === 'format') return '接口返回格式异常';
+      if (f.kind === 'empty') return '模型没有返回日记内容';
+      return f.statusSummary || '上游生成失败';
+    }
+    if (e && e.diaryKind === 'format') return '回复格式没认出来';
+    if (e && /日记需有标题/.test(e.message)) return '内容不完整';
+    if (e && /长度上限/.test(e.message)) return '写到一半被截断';
+    return '日记处理遇到错误';
+  }
   function catchUpDiary(cid, request) {
     if (!request && diaryWriteQueues.has(cid)) return Promise.resolve();   // 已排队的收尾日记优先
     if (diaryJobs.has(cid)) return diaryJobs.get(cid);
@@ -4963,13 +4978,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         setDiaryStatus(c, date, saved.entry ? 'saved' : 'skipped');
       }
     })().catch(e => {
-      setDiaryStatus(c, jobDate, 'failed');
-      if (!ctrl.signal.aborted) {
-        // 只说失败类别，不展示任何日记内容或模型原文
-        const f = e && e.requestFailure;
-        const kind = e && e.diaryKind === 'format' ? '回复格式没认出来' : f && f.kind === 'network' ? '网络问题' : f ? '接口报错' + (f.status ? ' ' + f.status : '') : e && /日记需有标题/.test(e.message) ? '内容不完整' : e && /长度上限/.test(e.message) ? '写到一半被截断' : '其他原因';
-        diaryFailures.set(cid, Date.now()); toast('「' + c.name + '」日记补写未完成（' + kind + '），一小时后会重试', 4000);
-      }
+      if (ctrl.signal.aborted) return;
+      // 只展示应用内定义的失败类别，不展示上游原始错误。
+      const reason = diaryFailureReason(e);
+      setDiaryStatus(c, jobDate, 'failed', reason);
+      diaryFailures.set(cid, Date.now());
+      toast('「' + c.name + '」日记未完成（' + reason + '）', 4000);
     }).finally(() => {
       if (diaryControllers.get(cid) === ctrl) diaryControllers.delete(cid);
       if (diaryJobs.get(cid) === job) diaryJobs.delete(cid);
@@ -5816,11 +5830,22 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     catch (e) { if (e.name === 'AbortError') throw e; throw failureError(requestFailure(ctx, null, {message: e.message}, 'network')); }
     if (!res.ok) throw failureError(await readRequestFailure(res, ctx));
     try { j = await res.json(); }
-    catch (e) { if (e.name === 'AbortError') throw e; throw failureError(requestFailure(ctx, res, {message: '返回内容不是有效 JSON。'}, 'format')); }
+    catch (e) {
+      if (e.name === 'AbortError') throw e;
+      const invalidJson = e.name === 'SyntaxError';
+      throw failureError(requestFailure(ctx, res, {message: invalidJson ? '返回内容不是有效 JSON。' : '读取回复时连接中断。'}, invalidJson ? 'format' : 'network'));
+    }
     if (j && j.error) throw failureError(requestFailure(ctx, res, j));
-    if (opts && opts.diary && j && j.choices && j.choices[0] && j.choices[0].finish_reason === 'length') throw new Error('日记输出达到长度上限，未保存截断内容');
-    const out = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-    if (out == null) throw failureError(requestFailure(ctx, res, {message: '返回 JSON 中没有回复正文。'}, 'empty'));
+    const choice = j?.choices?.[0];
+    if (choice?.error || choice?.finish_reason === 'error') {
+      const error = choice.error || { message: '上游在生成回复时中断。' };
+      throw failureError(requestFailure(ctx, res, { ...j, error }));
+    }
+    if (opts?.diary && choice?.finish_reason === 'length') throw new Error('日记输出达到长度上限，未保存截断内容');
+    const out = choice?.message?.content;
+    if (out == null || (opts?.diary && (typeof out !== 'string' || !out.trim()))) {
+      throw failureError(requestFailure(ctx, res, {message: '返回 JSON 中没有回复正文。'}, 'empty'));
+    }
     return String(out);
   }
   function buildSystemContent(sid, keepCards, frozen) {   // keepIds / frozen：常驻记忆、大事记、关系位置用冻住的那一版（中途的新内容挂在末尾）
