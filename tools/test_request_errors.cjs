@@ -66,7 +66,16 @@ const stream = () => run('streamCompletion(selectedModel,[],null,()=>{},()=>{})'
   await assert.rejects(run(`chatOnce('private system','private input',selectedModel,200)`),e=>e.requestFailure.requestId==='once-id'&&e.message.includes('Background request failed')&&!e.message.includes('private system'));
   reply=()=>json({error:{message:'Non-stream error with 200',type:'permission_error'}});
   await assert.rejects(run(`chatOnce('sys','user',selectedModel,200)`),/Non-stream error with 200/);
+  const diary = () => run(`chatOnce('sys','user',selectedModel,200,{diary:true})`);
+  reply = () => json({id:'gen-error', provider:'Anthropic', choices:[{finish_reason:'error', error:{code:429, message:'Upstream rate limit'}, message:{content:'partial'}}]});
+  await assert.rejects(diary(), e => e.requestFailure.status === 200 && e.requestFailure.code === '429' && e.requestFailure.requestId === 'gen-error');
+  reply = () => json({choices:[{finish_reason:'error', message:{content:'partial'}}]});
+  await assert.rejects(diary(), e => e.requestFailure.kind === 'http');
+  reply = () => ({ok:true, status:200, json:async () => { throw new TypeError('Connection interrupted'); }});
+  await assert.rejects(diary(), e => e.requestFailure.kind === 'network');
   reply=()=>new Response('<html>wrong endpoint</html>');await assert.rejects(run(`chatOnce('sys','user',selectedModel,200)`),/格式异常/);
+  reply = () => json({choices:[{finish_reason:'stop', message:{content:'  '}}]});
+  await assert.rejects(diary(), e => e.requestFailure.kind === 'empty');
   reply=()=>json({choices:[{message:{content:'Success'}}]});assert.equal(await run(`chatOnce('sys','user',selectedModel,200)`),'Success');
   reply=()=>json({error:{message:'Model catalog denied TEST-OR-SECRET',code:401}},401);
   await run('fetchModels()');assert(run('catalogErr').includes('Model catalog denied'));assert(!run('catalogErr').includes('TEST-OR-SECRET'));run(`renderModelList('')`);assert.equal(w.document.querySelectorAll('#model-list img').length,0);
