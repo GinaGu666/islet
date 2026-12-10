@@ -692,7 +692,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .mm-btn { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 13px; font-size: 15px; color: var(--ink); cursor: pointer; margin-top: 8px; font-family: inherit; }
   .mm-btn:active { background: var(--accent-weak); }
   .mm-btn.danger { color: var(--danger); }
-  .mm-select-text { display: block; width: 100%; height: 42vh; height: 42dvh; max-height: 420px; resize: none; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; line-height: 1.65; -webkit-user-select: text; user-select: text; }
+  .mm-select-text {
+    height: 42vh; height: 42dvh; max-height: 420px; overflow-y: auto; padding: 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card);
+    color: var(--ink); font: inherit; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere;
+    cursor: text; touch-action: manipulation; -webkit-user-select: text; user-select: text;
+  }
+  .mm-select-text mark { background: var(--accent-weak); color: inherit; outline: 1px solid var(--accent); }
+  .mm-select-start { border-left: 2px solid var(--accent); margin-right: -2px; }
 
   /* 消息搜索 */
   .hit-row { padding: 10px 8px; border-radius: 12px; cursor: pointer; }
@@ -1052,7 +1059,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-10 · 记忆卡回收 · 消息选字</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-10 · 修复手机消息选字</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -1309,8 +1316,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="grabber"></div>
     <div class="form">
       <div class="setup-k" id="mm-select-title">选取消息文字</div>
-      <textarea class="mm-select-text" id="mm-select-text" readonly aria-labelledby="mm-select-title" aria-describedby="mm-select-hint"></textarea>
-      <div class="mem-hint" id="mm-select-hint">在文字上长按或拖动，再复制选中的部分。</div>
+      <div class="mm-select-text" id="mm-select-text" tabindex="0" role="region" aria-labelledby="mm-select-title" aria-describedby="mm-select-hint"></div>
+      <div class="mem-hint" id="mm-select-hint" aria-live="polite">点一下起点，再点终点。也可以直接拖选。</div>
       <button class="mm-btn" id="mm-copy-selection" type="button">复制选中</button>
       <button class="mm-btn" type="button" onclick="closeMessageSelection()">完成</button>
     </div>
@@ -9050,28 +9057,75 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (m && m.content) navigator.clipboard.writeText(m.content).catch(() => {});
     hide('msgmenu-overlay');
   };
+  const messageSelectionField = $('mm-select-text');
+  const messageSelectionHint = $('mm-select-hint');
+  const messageSelectionHelp = messageSelectionHint.textContent;
+  let messageSelection = null;   // { text, start, end }，下标对应原消息的文字
+  function nativeMessageSelection() {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !messageSelectionField.contains(selection.anchorNode) ||
+        !messageSelectionField.contains(selection.focusNode)) return '';
+    return selection.getRangeAt(0).toString();
+  }
+  function messageOffsetAt(x, y) {
+    // Safari 使用 caretRangeFromPoint，其他浏览器可用标准的 caretPositionFromPoint。
+    const point = document.caretPositionFromPoint?.(x, y);
+    const caret = point ? null : document.caretRangeFromPoint?.(x, y);
+    const node = point?.offsetNode || caret?.startContainer;
+    if (!node || !messageSelectionField.contains(node)) return null;
+    const before = document.createRange();
+    before.selectNodeContents(messageSelectionField);
+    before.setEnd(node, point ? point.offset : caret.startOffset);
+    return before.toString().length;
+  }
   function closeMessageSelection() {
+    if (nativeMessageSelection()) window.getSelection().removeAllRanges();
     hide('msgselect-overlay');
     $('msgselect-overlay').inert = true;
-    $('mm-select-text').value = '';
+    messageSelection = null;
+    messageSelectionField.textContent = '';
   }
   $('mm-select').onclick = () => {
     const msgs = menuRef && chunkMsgsSync(menuRef.sid), m = msgs && msgs[menuRef.idx];
     hide('msgmenu-overlay');
     if (!m || !m.content) return;
-    const field = $('mm-select-text');
-    field.value = m.content;
+    messageSelection = { text: m.content, start: null, end: null };
+    messageSelectionField.textContent = m.content;
+    messageSelectionHint.textContent = messageSelectionHelp;
     $('msgselect-overlay').inert = false;
     show('msgselect-overlay');
-    field.focus({ preventScroll: true });
-    field.setSelectionRange(0, 0);
-    field.scrollTop = 0;
+    messageSelectionField.focus({ preventScroll: true });
+    messageSelectionField.scrollTop = 0;
+  };
+  messageSelectionField.onclick = e => {
+    if (!messageSelection || nativeMessageSelection()) return;
+    const offset = messageOffsetAt(e.clientX, e.clientY);
+    if (offset === null) return;
+    const state = messageSelection;
+    if (state.start === null || state.end !== null || state.start === offset) {
+      state.start = offset;
+      state.end = null;
+    } else {
+      state.end = offset;
+    }
+    const from = state.end === null ? state.start : Math.min(state.start, state.end);
+    const to = state.end === null ? state.start : Math.max(state.start, state.end);
+    const marker = document.createElement(from === to ? 'span' : 'mark');
+    if (from === to) marker.className = 'mm-select-start';
+    marker.textContent = state.text.slice(from, to);
+    const scroll = messageSelectionField.scrollTop;
+    messageSelectionField.replaceChildren(state.text.slice(0, from), marker, state.text.slice(to));
+    messageSelectionField.scrollTop = scroll;
+    messageSelectionHint.textContent = from === to ? '起点已选，再点终点。' : '已选好，可以复制。点一下文字可重新选择。';
+  };
+  $('mm-copy-selection').onpointerdown = e => {
+    if (nativeMessageSelection()) e.preventDefault();
   };
   $('mm-copy-selection').onclick = async () => {
-    const field = $('mm-select-text'), text = field.value.slice(field.selectionStart, field.selectionEnd);
+    const text = nativeMessageSelection() || messageSelectionField.querySelector('mark')?.textContent;
     if (!text) { toast('先选中想复制的文字'); return; }
     try { await navigator.clipboard.writeText(text); toast('已复制选中的文字'); }
-    catch (_) { toast('可以用系统菜单里的「复制」'); }
+    catch (_) { toast('复制失败，请再试一次'); }
   };
   $('msgselect-overlay').addEventListener('keydown', e => { if (e.key === 'Escape') closeMessageSelection(); });
   $('mm-note').onclick = async () => {
