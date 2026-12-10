@@ -1059,7 +1059,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-10 · 修复手机消息选字</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-10 · 长按点赞</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -1303,6 +1303,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="mm-preview" id="mm-preview"></div>
       <button class="mm-btn" id="mm-copy" type="button">复制全文</button>
       <button class="mm-btn" id="mm-select" type="button">Select · 选取文字</button>
+      <button class="mm-btn" id="mm-react" type="button" aria-expanded="false" aria-controls="mm-reactions" hidden>点赞 / 表情</button>
+      <div class="reply-actions react-picker" id="mm-reactions" role="group" aria-label="给回复点表情" hidden></div>
       <button class="mm-btn" id="mm-note" type="button">传纸条给别的角色</button>
       <button class="mm-btn" id="mm-branch" type="button">从这里开分支</button>
       <button class="mm-btn" id="mm-edit" type="button">编辑并从这里重发</button>
@@ -4349,8 +4351,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     c.pendingReacts = []; companionsDirty = true;
     return '## 她刚给你的回复点了表情\n' + rows.map(r => '- 「' + Array.from(r.excerpt.replace(/\s+/g, ' ')).slice(0, 30).join('') + '…」→ ' + r.emoji).join('\n') + '\n这是她对之前回复的反应，自然看待，不必每次都提。';
   }
+  function canReactToMessage(m) { return m?.role === 'assistant' && !!String(m.content || '').trim(); }
+  function addReactionChoices(picker, choose) {
+    const buttons = MESSAGE_REACTIONS.map(emoji => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = emoji;
+      button.onclick = () => choose(emoji);
+      picker.appendChild(button);
+      return button;
+    });
+    return selected => buttons.forEach(b => b.setAttribute('aria-pressed', String(b.textContent === selected)));
+  }
   function attachReplyReactions(row, m) {
-    if (!m || m.role !== 'assistant' || !String(m.content || '').trim()) return;
+    if (!canReactToMessage(m)) return;
     const existing = row.querySelector('.reply-actions'); if (existing) existing.remove();
     const bar = document.createElement('div'); bar.className = 'reply-actions';
     const make = (text, label, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); if (cls) b.className = cls; return b; };
@@ -4358,7 +4372,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     picker.className = 'react-picker'; picker.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     const setPicker = open => { picker.hidden = !open; trigger.setAttribute('aria-expanded', String(open)); };
-    const buttons = MESSAGE_REACTIONS.map(emoji => { const b = make(emoji, emoji); picker.appendChild(b); return [emoji, b]; });
+    const markSelected = addReactionChoices(picker, choose);
     let expected = m, revealed = false;
     const hasReaction = () => MESSAGE_REACTIONS.includes(expected.react);
     const syncVisibility = () => { bar.hidden = !revealed && !hasReaction(); };
@@ -4370,17 +4384,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       trigger.textContent = emoji || '表情';
       trigger.classList.toggle('react-selected', !!emoji);
       trigger.setAttribute('aria-label', emoji ? '当前表情 ' + emoji + '，点击更换或取消' : '给回复点表情');
-      for (const [e,b] of buttons) b.setAttribute('aria-pressed', String(emoji === e));
+      markSelected(emoji);
       syncVisibility();
     }
     copy.onclick = () => navigator.clipboard.writeText(String((chunkMsgsSync(row.dataset.sid) || [])[+row.dataset.midx]?.content || expected.content || '')).then(() => toast('已复制')).catch(() => toast('复制失败'));
     trigger.onclick = () => setPicker(picker.hidden);
-    const choose = async emoji => {
-      if (reactionBusy) return;
+    async function choose(emoji) {
       const next = await setMessageReaction(row.dataset.sid, +row.dataset.midx, expected, emoji);
       if (next) { paint(next); dismiss(); }
-    };
-    for (const [emoji,b] of buttons) b.onclick = () => choose(emoji);
+    }
     bar.append(copy, trigger, picker); row.appendChild(bar); paint(m);
     const body = row.querySelector('.ai-text');
     if (body) {
@@ -8953,6 +8965,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     menuRef = { sid, idx };
     $('mm-preview').textContent = (m.content || '（图片消息）').slice(0, 100);
     $('mm-select').hidden = !m.content;
+    const hasReactions = canReactToMessage(m);
+    $('mm-react').hidden = !hasReactions;
+    setMenuReactionsOpen(false);
+    if (hasReactions) markMenuReaction(m.react);
     $('mm-edit').style.display = (m.role === 'user' && sid === currentId) ? '' : 'none';   // 编辑重发只对最新一块开放：从很早的地方重发会把后面的一切作废
     $('mm-branch').disabled = isLoading;
     show('msgmenu-overlay');
@@ -9057,6 +9073,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (m && m.content) navigator.clipboard.writeText(m.content).catch(() => {});
     hide('msgmenu-overlay');
   };
+  function setMenuReactionsOpen(open) {
+    $('mm-reactions').hidden = !open;
+    $('mm-react').setAttribute('aria-expanded', String(open));
+  }
+  const markMenuReaction = addReactionChoices($('mm-reactions'), async emoji => {
+    const ref = menuRef, m = ref && chunkMsgsSync(ref.sid)?.[ref.idx];
+    if (!canReactToMessage(m)) return;
+    const next = await setMessageReaction(ref.sid, ref.idx, m, emoji);
+    if (!next) return;
+    const row = $('chat').querySelector('.msg.ai[data-sid="' + CSS.escape(ref.sid) + '"][data-midx="' + ref.idx + '"]');
+    if (row) attachReplyReactions(row, next);
+    if (menuRef === ref) hide('msgmenu-overlay');
+  });
+  $('mm-react').onclick = () => setMenuReactionsOpen($('mm-reactions').hidden);
   const messageSelectionField = $('mm-select-text');
   const messageSelectionHint = $('mm-select-hint');
   const messageSelectionHelp = messageSelectionHint.textContent;

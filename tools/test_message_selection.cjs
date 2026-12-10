@@ -47,6 +47,45 @@ async function pointAt(page, offset) {
   }, offset);
 }
 
+async function verifyReactionAccess(page) {
+  const reply = page.locator('#chat .msg.ai');
+  const body = reply.locator('.ai-text');
+  const bar = reply.locator('.reply-actions');
+  const menu = page.locator('#msgmenu-overlay.show');
+  const picker = menu.locator('#mm-reactions');
+  const storedReaction = () => page.evaluate(() => loadSessionMsgs(currentId)[0].react);
+
+  assert.equal(await bar.isVisible(), false);
+  await body.tap();
+  assert.equal(await bar.isVisible(), true, 'short tap still opens the inline actions');
+
+  async function openReactionMenu() {
+    await body.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const press = new Event('touchstart', { bubbles: true });
+      Object.defineProperty(press, 'touches', { value: [{ clientX: rect.left + 10, clientY: rect.top + 10 }] });
+      el.dispatchEvent(press);
+    });
+    await menu.waitFor();
+    await body.evaluate(el => el.dispatchEvent(new Event('touchend', { bubbles: true, cancelable: true })));
+    assert.equal(await menu.locator('#mm-select').isVisible(), true, 'Select is still available alongside reactions');
+    await menu.locator('#mm-react').tap();
+    return picker.getByRole('button', { name: '🩵', exact: true });
+  }
+
+  let heart = await openReactionMenu();
+  assert.equal(await heart.getAttribute('aria-pressed'), 'false');
+  await heart.tap();
+  await bar.getByRole('button', { name: /当前表情 🩵/ }).waitFor();
+  assert.equal(await storedReaction(), '🩵');
+  heart = await openReactionMenu();
+  assert.equal(await heart.getAttribute('aria-pressed'), 'true');
+  await heart.tap();
+  await page.waitForFunction(() => !$('msgmenu-overlay').classList.contains('show'));
+  assert.equal(await storedReaction(), undefined);
+  assert.equal(await bar.isVisible(), false, 'unreacted replies return to the compact layout');
+}
+
 async function verify(browser, mobile) {
   try {
     const page = await browser.newPage(mobile ? { ...devices['iPhone 13'] } : {});
@@ -80,6 +119,7 @@ async function verify(browser, mobile) {
 
     if (mobile) {
       await page.getByRole('button', { name: '完成', exact: true }).click();
+      await verifyReactionAccess(page);
       const middle = Array(90).fill('跨屏保留').join('\n');
       const longText = prefix + middle + '\n到这里结束🙂\n最后一行';
       const targetEnd = longText.indexOf('\n最后一行');
@@ -102,5 +142,5 @@ async function verify(browser, mobile) {
 (async () => {
   await verify(await webkit.launch(), true);
   await verify(await chromium.launch(), false);
-  console.log('PASS: real WebKit touch selection across lines and screens, Chromium drag selection, and exact partial copy');
+  console.log('PASS: real WebKit touch selection across lines and screens, Chromium drag selection, exact partial copy, and reactions from both mobile entry points');
 })().catch(error => { console.error(error); process.exitCode = 1; });
