@@ -157,7 +157,36 @@ eq(M.prev, 'A', 'merged card takes the old prev');
 eq(mc.cards.find(k => k.id === 'C').prev, M.id, 'follow-up re-linked to merged card');
 // drop in the middle of a thread keeps it joined
 tidyPlan = { compId: 'mc', items: [{ kind: 'D', ids: [M.id], olds: [], on: true }] }; applyTidy();
-eq(mc.cards.find(k => k.id === 'C').prev, 'A', 'drop re-links thread');
-return 'archive instead of delete, thread kept, not in L0/L2, recall tool + panel search, snapshot, backup + old backup, restore, pinned exempt; EN↔ZH recall, promise done + reserve + panel, heat once a day, tidy batches + thread-safe merge/drop';
+eq(mc.cards.find(k => k.id === 'C').prev, M.id, 'drop keeps the original link for restore');
+ok(memCoreParts(mc).text.includes('认识了他 → 后来：后来和好了'), 'active thread skips the deleted card');
+ok(!memCoreParts(mc).text.includes(M.t), 'deleted card is excluded from the core');
+ok(!memSnapshot(mc).cards.some(k => k.t === M.t), 'deleted card is excluded from the VPS snapshot');
+// ---- 6. Manual deletion hides even pinned and archived cards; the notice holds only the optional explanation.
+editingCompanionId = 'saturn';
+const sc = companions[0], pinned = sc.cards.find(k => k.p);
+const archived = sc.cardsArchived[0];
+uiPrompt = async () => '只写给正文的说明';
+await deleteCardRow(pinned.id);
+await deleteArchivedCard(archived.id);
+ok(pinned.deleted_at && !pinned.notified, 'pin deletion keeps the card and queues a notice');
+ok(!memCardsOf(sc).includes(pinned) && !memArchOf(sc).includes(archived), 'both storage buckets filter deleted cards');
+const result = await runTool({ name: 'recall', args: JSON.stringify({ query: archived.t }) }, 'tail', {});
+ok(!result.result.includes('- （很久以前的旧记忆）' + archived.t), 'recall excludes the deleted archived card');
+ok(!memRecall(sc, [{ role: 'user', content: pinned.t }], new Set()).some(x => x.includes(pinned.t)), 'memory surfacing excludes the deleted pinned card');
+setMemFilter('deleted');
+ok(document.querySelector('#mem-cards').textContent.includes(archived.t), 'trash shows the original text');
+await withMemoryDeletionNotices(sc, async notices => {
+  ok(memoryDeletionNote(notices, sc).includes('只写给正文的说明'), 'notice includes the optional explanation');
+  ok(!memoryDeletionNote(notices, sc).includes(pinned.t), 'notice excludes the original card text');
+  await withMemoryDeletionNotices(sc, async concurrent => eq(concurrent.length, 0, 'another branch does not send the same notices concurrently'));
+});
+ok(!pinned.notified, 'unacknowledged notices can be retried');
+await withMemoryDeletionNotices(sc, async notices => acknowledgeMemoryDeletions(notices));
+await withMemoryDeletionNotices(sc, async notices => eq(notices.length, 0, 'acknowledged notices are not sent again'));
+restoreDeletedCard(archived.id);
+ok(memArchOf(sc).some(k => k.id === archived.id), 'restoring an archived deletion returns it to the archive');
+restoreDeletedCard(pinned.id);
+ok(memCardsOf(sc).some(k => k.id === pinned.id && k.p), 'restore keeps the pinned state');
+return 'archive, soft deletion and restore, deletion notices, recalled threads, backup, EN↔ZH recall, promises, heat, tidy batches and merge';
 /*END*/
 }

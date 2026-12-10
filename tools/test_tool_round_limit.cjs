@@ -8,7 +8,7 @@ const source = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].m
 new vm.Script(source);
 const parser = source.slice(source.indexOf('  async function streamCompletion('), source.indexOf('  /* ---------- 模型路由提醒'));
 const diagnostics = source.slice(source.indexOf('  function requestContext('), source.indexOf('  let routeController'));
-const generate = source.slice(source.indexOf('  async function generateAssistant('), source.indexOf('  // 断点续写：'));
+const generate = source.slice(source.indexOf('  function generateAssistant('), source.indexOf('  // 断点续写：'));
 const max = Number(source.match(/const MAX_TOOL_ROUNDS = (\d+)/)[1]);
 const noOp = () => {};
 const element = () => ({ textContent: '', dataset: {}, classList: { add: noOp, remove: noOp } });
@@ -28,6 +28,8 @@ async function scenario({ needed = max, ignoreNone = false, parallel = 1, abortA
     activeToolDefs: () => [{ type: 'function', function: { name: 'read_github', parameters: { type: 'object' } } }],
     withCacheBreakpoints: (_, messages) => messages, apiUrl: () => 'https://mock.test', authHeaders: () => ({}),
     applyModelRoute: payload => payload,
+    sessionCompanion: () => ({}), withMemoryDeletionNotices: (_, run) => run([]),
+    shelfToolNames: new Set(), shelfToolConnection: () => null,
     buildApiMessages: async (messages, sid, extra) => [...messages, ...extra],
     makeServedHandler: (_, model, cb) => served => cb(served), baseModelId: x => x,
     scheduleRender: (h, text) => { h.textEl.textContent = text(); }, renderNow: (h, text) => { h.textEl.textContent = text; },
