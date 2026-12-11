@@ -756,7 +756,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #picker-overlay { z-index: 55; } /* 模型选择可能从记忆面板里被叫出来，要压在它上面 */
   .dlg-msg { font-size: 15.5px; line-height: 1.6; color: var(--ink); padding: 6px 4px 2px; white-space: pre-wrap; word-break: break-word; }
   .dlg-sub { font-size: 12.5px; line-height: 1.55; color: var(--ink-3); padding: 4px 4px 4px; white-space: pre-wrap; max-height: 55vh; overflow-y: auto; }
+  .dlg-field-label { display: block; margin: 10px 4px 4px; color: var(--ink-3); font-size: 12.5px; }
+  .dlg-field-label[hidden] { display: none; }
   #dlg-input, #dlg-textarea { margin-top: 10px; }
+  #dlg-input-label:not([hidden]) + #dlg-input { margin-top: 0; }
   #dlg-textarea { height: 150px; font-size: 13px; }
   #dlg-btns { margin-top: 6px; }
   .mm-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -1059,7 +1062,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-10 · 修复手机消息选字</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-10 · 长按点赞 · 删卡纸条摘要</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -1303,6 +1306,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="mm-preview" id="mm-preview"></div>
       <button class="mm-btn" id="mm-copy" type="button">复制全文</button>
       <button class="mm-btn" id="mm-select" type="button">Select · 选取文字</button>
+      <button class="mm-btn" id="mm-react" type="button" aria-expanded="false" aria-controls="mm-reactions" hidden>点赞 / 表情</button>
+      <div class="reply-actions react-picker" id="mm-reactions" role="group" aria-label="给回复点表情" hidden></div>
       <button class="mm-btn" id="mm-note" type="button">传纸条给别的角色</button>
       <button class="mm-btn" id="mm-branch" type="button">从这里开分支</button>
       <button class="mm-btn" id="mm-edit" type="button">编辑并从这里重发</button>
@@ -1330,6 +1335,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div class="form" style="padding-bottom:6px">
       <div class="dlg-msg" id="dlg-msg"></div>
       <div class="dlg-sub" id="dlg-sub" style="display:none"></div>
+      <label class="dlg-field-label" id="dlg-extra-label" for="dlg-extra-input" hidden></label>
+      <input class="field" id="dlg-extra-input" style="display:none" autocomplete="off" spellcheck="false">
+      <label class="dlg-field-label" id="dlg-input-label" for="dlg-input" hidden></label>
       <input class="field" id="dlg-input" style="display:none" autocomplete="off" spellcheck="false">
       <textarea class="field" id="dlg-textarea" style="display:none" spellcheck="false"></textarea>
       <div id="dlg-btns"></div>
@@ -1532,6 +1540,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       ta.style.display = (o.input && o.multiline) ? '' : 'none';
       const field = o.multiline ? ta : inp;
       if (o.input) { field.value = o.value || ''; field.placeholder = o.placeholder || ''; }
+      const label = $('dlg-input-label');
+      label.textContent = o.inputLabel || '';
+      label.hidden = !o.inputLabel;
+      const extra = $('dlg-extra-input'), extraLabel = $('dlg-extra-label');
+      extra.style.display = o.extraInput ? '' : 'none';
+      extra.value = o.extraInput?.value || '';
+      extraLabel.textContent = o.extraInput?.label || '';
+      extraLabel.hidden = !o.extraInput;
+      if (o.extraInput?.maxLength) extra.maxLength = o.extraInput.maxLength;
       const btns = $('dlg-btns'); btns.innerHTML = '';
       (o.buttons || []).forEach(b => {
         const el = document.createElement('button'); el.type = 'button';
@@ -4349,8 +4366,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     c.pendingReacts = []; companionsDirty = true;
     return '## 她刚给你的回复点了表情\n' + rows.map(r => '- 「' + Array.from(r.excerpt.replace(/\s+/g, ' ')).slice(0, 30).join('') + '…」→ ' + r.emoji).join('\n') + '\n这是她对之前回复的反应，自然看待，不必每次都提。';
   }
+  function canReactToMessage(m) { return m?.role === 'assistant' && !!String(m.content || '').trim(); }
+  function addReactionChoices(picker, choose) {
+    const buttons = MESSAGE_REACTIONS.map(emoji => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = emoji;
+      button.onclick = () => choose(emoji);
+      picker.appendChild(button);
+      return button;
+    });
+    return selected => buttons.forEach(b => b.setAttribute('aria-pressed', String(b.textContent === selected)));
+  }
   function attachReplyReactions(row, m) {
-    if (!m || m.role !== 'assistant' || !String(m.content || '').trim()) return;
+    if (!canReactToMessage(m)) return;
     const existing = row.querySelector('.reply-actions'); if (existing) existing.remove();
     const bar = document.createElement('div'); bar.className = 'reply-actions';
     const make = (text, label, cls) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.setAttribute('aria-label', label); if (cls) b.className = cls; return b; };
@@ -4358,7 +4387,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     picker.className = 'react-picker'; picker.hidden = true;
     trigger.setAttribute('aria-expanded', 'false');
     const setPicker = open => { picker.hidden = !open; trigger.setAttribute('aria-expanded', String(open)); };
-    const buttons = MESSAGE_REACTIONS.map(emoji => { const b = make(emoji, emoji); picker.appendChild(b); return [emoji, b]; });
+    const markSelected = addReactionChoices(picker, choose);
     let expected = m, revealed = false;
     const hasReaction = () => MESSAGE_REACTIONS.includes(expected.react);
     const syncVisibility = () => { bar.hidden = !revealed && !hasReaction(); };
@@ -4370,17 +4399,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       trigger.textContent = emoji || '表情';
       trigger.classList.toggle('react-selected', !!emoji);
       trigger.setAttribute('aria-label', emoji ? '当前表情 ' + emoji + '，点击更换或取消' : '给回复点表情');
-      for (const [e,b] of buttons) b.setAttribute('aria-pressed', String(emoji === e));
+      markSelected(emoji);
       syncVisibility();
     }
     copy.onclick = () => navigator.clipboard.writeText(String((chunkMsgsSync(row.dataset.sid) || [])[+row.dataset.midx]?.content || expected.content || '')).then(() => toast('已复制')).catch(() => toast('复制失败'));
     trigger.onclick = () => setPicker(picker.hidden);
-    const choose = async emoji => {
-      if (reactionBusy) return;
+    async function choose(emoji) {
       const next = await setMessageReaction(row.dataset.sid, +row.dataset.midx, expected, emoji);
       if (next) { paint(next); dismiss(); }
-    };
-    for (const [emoji,b] of buttons) b.onclick = () => choose(emoji);
+    }
     bar.append(copy, trigger, picker); row.appendChild(bar); paint(m);
     const body = row.querySelector('.ai-text');
     if (body) {
@@ -7592,9 +7619,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function togglePinCard(id) { const c = editingCompanion(); const k = memCardsOf(c).find(x => x.id === id); if (!k) return; k.p = k.p ? 0 : 1; bustCoreFreeze(); saveCompanions(); renderMemCards(); }
   function deleteCardRow(id) { return deleteMemoryCard(id); }
-  function markMemoryDeleted(k, reason) {
+  function memoryDeletionExcerpt(text, limit = 60) {
+    const chars = Array.from(String(text || '').trim().replace(/\s+/g, ' '));
+    return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : chars.join('');
+  }
+  function markMemoryDeleted(k, reason, summary = memoryDeletionExcerpt(k.t)) {
     k.deleted_at = Date.now();
     k.delete_reason = reason.trim().replace(/\s+/g, ' ').slice(0, 120);
+    k.delete_summary = memoryDeletionExcerpt(summary, 120);
     k.notified = false;
   }
   // 同一角色的分支共用纸条。请求失败、取消或没存下有效回复时，下一轮仍可送达。
@@ -7603,7 +7635,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!c || deliveringMemoryDeletions.has(c.id)) return run([]);
     const notices = memDeletedCards(c).filter(k => !k.notified)
       .sort((a, b) => a.deleted_at - b.deleted_at).slice(0, 8)
-      .map(k => ({ cid: c.id, id: k.id, deletedAt: k.deleted_at, reason: k.delete_reason }));
+      .map(k => ({ cid: c.id, id: k.id, deletedAt: k.deleted_at, summary: k.delete_summary, reason: k.delete_reason }));
     if (!notices.length) return run([]);
     deliveringMemoryDeletions.add(c.id);
     return run(notices).finally(() => deliveringMemoryDeletions.delete(c.id));
@@ -7612,9 +7644,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!notices.length) return '';
     const pending = new Map(memDeletedCards(c).filter(k => !k.notified).map(k => [k.id, k.deleted_at]));
     const lines = notices.filter(n => n.cid === c.id && pending.get(n.id) === n.deletedAt)
-      .map(n => '- 岛主删除了一张记忆卡。' + (n.reason ? '她的说明：' + n.reason : ''));
+      .map(n => (n.summary ? '- 岛主删除了这张记忆卡：「' + n.summary + '」。' : '- 岛主删除了一张记忆卡。')
+        + (n.reason ? '原因：' + n.reason : ''));
     if (!lines.length) return '';
-    return '## 记忆卡删除通知\n' + lines.join('\n') + '\n这些是已经删除的记忆。自然回应即可，无需逐条复述，也不要根据通知重建已删的卡。';
+    return '## 记忆卡删除通知\n' + lines.join('\n') + '\n摘要和原因只用于辨认已删除的记忆。自然回应即可，无需逐条复述，也不要根据通知重建已删的卡。';
   }
   function acknowledgeMemoryDeletions(notices) {
     if (!notices.length) return;
@@ -7630,18 +7663,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const c = editingCompanion();
     const k = (archived ? memArchOf(c) : memCardsOf(c)).find(x => x.id === id);
     if (!k) return false;
-    const reason = await uiPrompt('删除这条记忆？', '', {
-      sub: '可在「已删除」里恢复。TA 下次聊天会收到一张纸条，你可以留一句愿意告诉 TA 的原因。',
-      placeholder: '原因（选填）', ok: '删除',
+    const note = await uiDialog({
+      msg: '删除这条记忆？',
+      sub: '可在「已删除」里恢复。TA 下次聊天会收到纸条，带上你在这里确认的摘要和原因。',
+      extraInput: { label: '卡片摘要（可改写或清空）', value: memoryDeletionExcerpt(k.t), maxLength: 120 },
+      input: true, inputLabel: '删除原因（选填）',
+      buttons: [
+        { label: '删除', kind: 'primary', value: () => ({ summary: $('dlg-extra-input').value, reason: $('dlg-input').value }) },
+        { label: '取消', value: null },
+      ],
     });
-    if (reason === null || !companions.includes(c) || k.deleted_at != null ||
+    if (note === null || !companions.includes(c) || k.deleted_at != null ||
         !(archived ? memArchiveStore(c) : memCardStore(c)).includes(k)) return false;
     const updated = c.memUpdated;
-    markMemoryDeleted(k, reason);
+    markMemoryDeleted(k, note.reason, note.summary);
     c.memUpdated = Date.now();
     if (!saveCompanions()) {
       delete k.deleted_at;
       delete k.delete_reason;
+      delete k.delete_summary;
       delete k.notified;
       c.memUpdated = updated;
       return false;
@@ -7659,6 +7699,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (!k) return;
     delete k.deleted_at;
     delete k.delete_reason;
+    delete k.delete_summary;
     delete k.notified;
     Object.assign(c, { cards, cardsArchived, memUpdated: Date.now() });
     trimMemCards(c, id);
@@ -8953,6 +8994,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     menuRef = { sid, idx };
     $('mm-preview').textContent = (m.content || '（图片消息）').slice(0, 100);
     $('mm-select').hidden = !m.content;
+    const hasReactions = canReactToMessage(m);
+    $('mm-react').hidden = !hasReactions;
+    setMenuReactionsOpen(false);
+    if (hasReactions) markMenuReaction(m.react);
     $('mm-edit').style.display = (m.role === 'user' && sid === currentId) ? '' : 'none';   // 编辑重发只对最新一块开放：从很早的地方重发会把后面的一切作废
     $('mm-branch').disabled = isLoading;
     show('msgmenu-overlay');
@@ -9057,6 +9102,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (m && m.content) navigator.clipboard.writeText(m.content).catch(() => {});
     hide('msgmenu-overlay');
   };
+  function setMenuReactionsOpen(open) {
+    $('mm-reactions').hidden = !open;
+    $('mm-react').setAttribute('aria-expanded', String(open));
+  }
+  const markMenuReaction = addReactionChoices($('mm-reactions'), async emoji => {
+    const ref = menuRef, m = ref && chunkMsgsSync(ref.sid)?.[ref.idx];
+    if (!canReactToMessage(m)) return;
+    const next = await setMessageReaction(ref.sid, ref.idx, m, emoji);
+    if (!next) return;
+    const row = $('chat').querySelector('.msg.ai[data-sid="' + CSS.escape(ref.sid) + '"][data-midx="' + ref.idx + '"]');
+    if (row) attachReplyReactions(row, next);
+    if (menuRef === ref) hide('msgmenu-overlay');
+  });
+  $('mm-react').onclick = () => setMenuReactionsOpen($('mm-reactions').hidden);
   const messageSelectionField = $('mm-select-text');
   const messageSelectionHint = $('mm-select-hint');
   const messageSelectionHelp = messageSelectionHint.textContent;

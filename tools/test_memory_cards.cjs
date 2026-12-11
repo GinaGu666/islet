@@ -161,13 +161,21 @@ eq(mc.cards.find(k => k.id === 'C').prev, M.id, 'drop keeps the original link fo
 ok(memCoreParts(mc).text.includes('认识了他 → 后来：后来和好了'), 'active thread skips the deleted card');
 ok(!memCoreParts(mc).text.includes(M.t), 'deleted card is excluded from the core');
 ok(!memSnapshot(mc).cards.some(k => k.t === M.t), 'deleted card is excluded from the VPS snapshot');
-// ---- 6. Manual deletion hides even pinned and archived cards; the notice holds only the optional explanation.
+eq(memDeletedCards(mc)[0].delete_summary, M.t, 'tidy removal includes a short card excerpt');
+// ---- 6. Manual deletion hides even pinned and archived cards and sends the summary confirmed in the dialog.
 editingCompanionId = 'saturn';
 const sc = companions[0], pinned = sc.cards.find(k => k.p);
 const archived = sc.cardsArchived[0];
-uiPrompt = async () => '只写给正文的说明';
-await deleteCardRow(pinned.id);
-await deleteArchivedCard(archived.id);
+async function finishDeletion(job, expected, summary, reason) {
+  await Promise.resolve();
+  eq($('dlg-extra-input').value, expected, 'deletion offers a short default excerpt');
+  $('dlg-extra-input').value = summary;
+  $('dlg-input').value = reason;
+  $('dlg-btns').firstElementChild.click();
+  return job;
+}
+await finishDeletion(deleteCardRow(pinned.id), memoryDeletionExcerpt(pinned.t), '旧居住地点的记录', '过时了');
+await finishDeletion(deleteArchivedCard(archived.id), memoryDeletionExcerpt(archived.t), '', '只写给正文的说明');
 ok(pinned.deleted_at && !pinned.notified, 'pin deletion keeps the card and queues a notice');
 ok(!memCardsOf(sc).includes(pinned) && !memArchOf(sc).includes(archived), 'both storage buckets filter deleted cards');
 const result = await runTool({ name: 'recall', args: JSON.stringify({ query: archived.t }) }, 'tail', {});
@@ -175,9 +183,12 @@ ok(!result.result.includes('- （很久以前的旧记忆）' + archived.t), 're
 ok(!memRecall(sc, [{ role: 'user', content: pinned.t }], new Set()).some(x => x.includes(pinned.t)), 'memory surfacing excludes the deleted pinned card');
 setMemFilter('deleted');
 ok(document.querySelector('#mem-cards').textContent.includes(archived.t), 'trash shows the original text');
+eq(memoryDeletionExcerpt('🙂'.repeat(61)), '🙂'.repeat(59) + '…', 'excerpt truncates without splitting emoji');
 await withMemoryDeletionNotices(sc, async notices => {
-  ok(memoryDeletionNote(notices, sc).includes('只写给正文的说明'), 'notice includes the optional explanation');
-  ok(!memoryDeletionNote(notices, sc).includes(pinned.t), 'notice excludes the original card text');
+  const note = memoryDeletionNote(notices, sc);
+  ok(note.includes('「旧居住地点的记录」。原因：过时了'), 'edited summary and reason identify the card together');
+  ok(note.includes('删除了一张记忆卡。原因：只写给正文的说明'), 'blank summary still allows a reason-only notice');
+  ok(!note.includes(pinned.t) && !note.includes(archived.t), 'manual edits and clearing protect the original text');
   await withMemoryDeletionNotices(sc, async concurrent => eq(concurrent.length, 0, 'another branch does not send the same notices concurrently'));
 });
 ok(!pinned.notified, 'unacknowledged notices can be retried');
@@ -186,7 +197,12 @@ await withMemoryDeletionNotices(sc, async notices => eq(notices.length, 0, 'ackn
 restoreDeletedCard(archived.id);
 ok(memArchOf(sc).some(k => k.id === archived.id), 'restoring an archived deletion returns it to the archive');
 restoreDeletedCard(pinned.id);
-ok(memCardsOf(sc).some(k => k.id === pinned.id && k.p), 'restore keeps the pinned state');
+ok(memCardsOf(sc).some(k => k.id === pinned.id && k.p && !Object.hasOwn(k, 'delete_summary')), 'restore keeps the pinned state and clears the notice summary');
+const legacy = { id: 'legacy', cards: [mk('old-deleted', '原来的卡原文', t0, { deleted_at: t0 + 1, delete_reason: '旧的说明' })] };
+await withMemoryDeletionNotices(legacy, async notices => {
+  const note = memoryDeletionNote(notices, legacy);
+  ok(note.includes('旧的说明') && !note.includes('原来的卡原文'), 'older deletions retain their originally approved notice');
+});
 return 'archive, soft deletion and restore, deletion notices, recalled threads, backup, EN↔ZH recall, promises, heat, tidy batches and merge';
 /*END*/
 }
