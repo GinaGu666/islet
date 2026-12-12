@@ -37,12 +37,12 @@ function extract(start,end) {
   const old = ctx.load(true); config = {url:'https://second.test',key:'new'}; delayed=null; ctx.reset();
   resolveOld({tools:[]}); await old; await Promise.resolve();
   assert.equal(ctx.defs().length,TOOLS.length,'stale response cannot replace current server list');
-  const seen = [], origin = {id:'a',name:'Saturn'}, other = {id:'b',name:'Other'};
+  const seen = [], deadlines = [], origin = {id:'a',name:'Saturn'}, other = {id:'b',name:'Other'};
   Object.assign(ctx,{
     sessions:[{id:'old-chat',companionId:'a'},{id:'new-chat',companionId:'b'}],
     companions:[origin,other], memSrvReady:()=>true, memSrvUrl:()=>config.url,
     memSrvKey:()=>config.key, shelfJson:(method,data)=>({method,body:JSON.stringify(data)}),
-    shelfPollCount:()=>{}, AbortController, setTimeout, clearTimeout,
+    shelfPollCount:()=>{}, AbortController, TypeError, setTimeout:(_, ms)=>{ deadlines.push(ms); return 0; }, clearTimeout,
     fetch:async(url,init)=>{seen.push({url,init,body:JSON.parse(init.body)});return {ok:true,json:async()=>({text:'shelf secret',source:'书架：测试'})};},
   });
   vm.runInContext(extract('  async function runShelfChatTool(','  async function runTool(')+';globalThis.callShelf = runShelfChatTool;',ctx);
@@ -69,6 +69,20 @@ function extract(start,end) {
   config = {url:'https://third.test',key:'test'};
   await assert.rejects(ctx.callShelf('shelf_read',{},'old-chat',undefined,prev),/取消/);
   assert.equal(seen.length,1,'old turn cannot send to new server');
+  assert.deepEqual(deadlines, [45000]);
+  for (const [name, code, error] of [
+    ['paper_fulltext', 'no_fulltext', '这篇没有可读的全文'],
+    ['paper_search', 'timeout', '请求超时，已自动重试 2 次'],
+    ['fetch_page', 'rejected', '访问被拒（HTTP 403）'],
+  ]) {
+    ctx.fetch = async () => ({ ok:true, json:async()=>({ code, error }) });
+    const response = await ctx.callShelf(name, {}, 'old-chat');
+    assert.deepEqual(JSON.parse(response.result.split('\n')[1]), { code, error });
+    assert.equal(response.label, null, 'failed calls do not display a success label');
+    assert.equal(deadlines.at(-1), 100000, 'browser allows all three upstream attempts');
+  }
+  ctx.fetch = async()=>{ throw new TypeError('offline'); };
+  await assert.rejects(ctx.callShelf('paper_search', {}, 'old-chat'), /无法连接小岛服务器/);
   const attempts=[], status=[];
   Object.assign(ctx,{setTimeout:fn=>{fn();return 0;},shelfStatus:s=>status.push(s),
     memFetch:async(p,init,timeout)=>{attempts.push({p,init,timeout});if(attempts.length<3)throw Object.assign(new Error('slow'),{name:'TimeoutError'});return {ok:true};}});
