@@ -7,13 +7,21 @@
 
 const dns = require('node:dns').promises;
 const net = require('node:net');
+const { setTimeout: sleep } = require('node:timers/promises');
 
 const PAGE_CHARS = 6000;          // 一次给模型看的字数
 const MAX_BYTES = 3 * 1024 * 1024;
 const UA = 'islet-reader/1 (personal reading bot; contact via GitHub GinaGu666/islet)';
 const ALLOW_LOCAL = process.env.READ_ALLOW_LOCAL === '1';   // 只给测试用
 const EPMC = (process.env.EUROPEPMC_BASE || 'https://www.ebi.ac.uk/europepmc/webservices/rest').replace(/\/$/, '');   // 测试时可指向本机
+const EPMC_TIMEOUT = 30000;
+const EPMC_ATTEMPTS = 3;
 const OPENALEX = (process.env.OPENALEX_BASE || 'https://api.openalex.org').replace(/\/$/, '');
+const PMC_ARTICLE_PATHS = new Map([
+  ['pmc.ncbi.nlm.nih.gov', /^\/articles\/(PMC\d{1,10})(?:\/|$)/i],
+  ['www.ncbi.nlm.nih.gov', /^\/pmc\/articles\/(PMC\d{1,10})(?:\/|$)/i],
+  ['europepmc.org', /^\/(?:article\/PMC|articles)\/(PMC\d{1,10})(?:\/|$)/i],
+]);
 
 function privateV4(ip) {
   const [a, b] = ip.split('.').map(Number);
@@ -30,7 +38,7 @@ async function assertPublic(u) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('只能打开 http / https 网址');
   if (ALLOW_LOCAL) return;
   const host = u.hostname.replace(/^\[|\]$/g, '');
-  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => { throw new Error('找不到这个网站'); });
+  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => { throw Object.assign(new Error('找不到这个网站'), { code: 'network' }); });
   if (!addrs.length || addrs.some(a => privateIp(a.address))) throw new Error('这个地址不能打开');
 }
 
@@ -45,27 +53,47 @@ function htmlToText(html) {
     .replace(/[ \t\f\v\r]+/g, ' ').replace(/ *\n[ \n]*/g, '\n').trim();
 }
 
-async function fetchText(raw, { keepMarkup = false } = {}) {
+async function fetchText(raw, { keepMarkup = false, signal, accept = 'text/html,text/plain,application/xhtml+xml;q=0.9,*/*;q=0.5' } = {}) {
   let u;
   try { u = new URL(String(raw || '')); } catch (_) { throw new Error('网址不对'); }
   for (let hop = 0; hop < 4; hop++) {
     await assertPublic(u);
-    const res = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { 'User-Agent': UA, Accept: 'text/html,text/plain,application/xhtml+xml;q=0.9,*/*;q=0.5' } });
-    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { u = new URL(res.headers.get('location'), u); continue; }
-    if (!res.ok) throw new Error('网页打不开（HTTP ' + res.status + '）');
+    signal?.throwIfAborted();
+    const res = await fetch(u, { redirect: 'manual', signal: signal || AbortSignal.timeout(20000), headers: { 'User-Agent': UA, Accept: accept } });
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      res.body?.cancel().catch(() => {});
+      u = new URL(res.headers.get('location'), u);
+      continue;
+    }
+    if (!res.ok || res.status === 204) {
+      res.body?.cancel().catch(() => {});
+      throw Object.assign(new Error('网页打不开（HTTP ' + res.status + '）'), { status: res.status, retryAfter: res.headers.get('retry-after') });
+    }
     const type = res.headers.get('content-type') || '';
-    if (!/text\/|html|xml|json/i.test(type)) throw new Error('这不是文字网页（' + type.split(';')[0] + '）');
+    if (!res.body || !/text\/|html|xml|json/i.test(type)) {
+      res.body?.cancel().catch(() => {});
+      throw Object.assign(new Error('这不是文字网页（' + type.split(';')[0] + '）'), { code: 'invalid_response' });
+    }
     const reader = res.body.getReader(), chunks = []; let size = 0;
     for (;;) { const { done, value } = await reader.read(); if (done) break; size += value.length; if (size > MAX_BYTES) { reader.cancel().catch(() => {}); break; } chunks.push(value); }
     const body = Buffer.concat(chunks).toString('utf8');
     const text = keepMarkup ? body : /html|xml/i.test(type) ? htmlToText(body) : body.replace(/\r/g, '');
     const title = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(body) || [])[1];
-    return { url: u.href, title: title ? htmlToText(title).slice(0, 120) : '', text };
+    return { url: u.href, title: title ? htmlToText(title).slice(0, 120) : '', text, truncated: size > MAX_BYTES };
   }
   throw new Error('跳转太多次');
 }
 
+function pmcidFromUrl(value) {
+  let url;
+  try { url = new URL(value); } catch (_) { return ''; }
+  if (!/^https?:$/.test(url.protocol)) return '';
+  return PMC_ARTICLE_PATHS.get(url.hostname)?.exec(url.pathname)?.[1] || '';
+}
+
 async function fetchPage(args) {
+  const pmcid = pmcidFromUrl(args && args.url);
+  if (pmcid) return paperFulltext({ pmcid, start: args.start });
   const start = Math.max(0, Math.floor(Number(args && args.start) || 0));
   const page = await fetchText(args && args.url);
   const part = page.text.slice(start, start + PAGE_CHARS);
@@ -96,31 +124,92 @@ function parseJson(page, who) {
   try { return JSON.parse(page.text); } catch (_) { throw new Error(who + '没回应'); }
 }
 
+class EuropePmcError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+function noEuropePmcFulltext() {
+  return new EuropePmcError('no_fulltext', '这篇在 Europe PMC 没有可读的全文。可以用 DOI 找合法免费版本，再查书架或留帮帮条。');
+}
+
+async function fetchEuropePmc(path, fulltext = false) {
+  const accept = fulltext ? 'application/xml, text/xml' : 'application/json';
+  for (let attempt = 1; ; attempt++) {
+    const signal = AbortSignal.timeout(EPMC_TIMEOUT);
+    let onTimeout;
+    const deadline = new Promise((_, reject) => {
+      onTimeout = () => reject(signal.reason);
+      signal.addEventListener('abort', onTimeout, { once: true });
+    });
+    let failure;
+    try {
+      const page = await Promise.race([fetchText(EPMC + path, { keepMarkup: true, signal, accept }), deadline]);
+      const head = page.text.slice(0, 2048);
+      if (/<(?:html|head)(?:\s|>)/i.test(head) && /captcha|verify (?:that )?you are human|access denied|forbidden/i.test(head)) {
+        throw new EuropePmcError('rejected', 'Europe PMC 拒绝访问（访问验证页）。');
+      }
+      if (page.truncated) throw new EuropePmcError('invalid_response', 'Europe PMC 返回的内容过大，无法完整读取。');
+      return page.text;
+    } catch (error) {
+      const { status } = error;
+      if (fulltext && [204, 404, 410].includes(status)) throw noEuropePmcFulltext();
+      if (status === 401 || status === 403) throw new EuropePmcError('rejected', `Europe PMC 拒绝访问（HTTP ${status}）。`);
+      if (status === 429) {
+        failure = new EuropePmcError('rate_limited', 'Europe PMC 限制了请求频率（HTTP 429），请稍后再试。');
+        if (error.retryAfter && error.retryAfter !== '0') throw failure;
+      } else if (signal.aborted || status === 408 || status === 504 || error.name === 'TimeoutError') {
+        failure = new EuropePmcError('timeout', 'Europe PMC 请求超时，暂时无法判断有没有全文。');
+      } else if (error instanceof TypeError || error.code === 'network') {
+        failure = new EuropePmcError('network', '连接 Europe PMC 失败，暂时无法判断有没有全文。');
+      } else if (status >= 500) {
+        failure = new EuropePmcError('upstream_error', `Europe PMC 服务暂时出错（HTTP ${status}）。`);
+      } else {
+        if (error instanceof EuropePmcError) throw error;
+        throw new EuropePmcError(error.code || 'request_failed', 'Europe PMC 请求失败：' + error.message);
+      }
+    } finally {
+      signal.removeEventListener('abort', onTimeout);
+    }
+    if (attempt >= EPMC_ATTEMPTS) {
+      failure.message += `已自动重试 ${EPMC_ATTEMPTS - 1} 次。`;
+      throw failure;
+    }
+    await sleep(250 * attempt);
+  }
+}
+
 async function paperSearch(args) {
   const q = String(args && args.query || '').trim().slice(0, 200);
   if (!q) throw new Error('要给搜索词');
-  const query = args && args.open_only === false ? q : '(' + q + ') AND OPEN_ACCESS:y';
-  const j = parseJson(await fetchText(EPMC + '/search?format=json&resultType=core&pageSize=8&query=' + encodeURIComponent(query)), 'Europe PMC ');
-  const hits = (((j.resultList || {}).result) || []).map(r => ({
+  const openOnly = args.open_only !== false;
+  const query = openOnly ? '(' + q + ') AND OPEN_ACCESS:y' : q;
+  const body = await fetchEuropePmc('/search?format=json&resultType=core&pageSize=8&query=' + encodeURIComponent(query));
+  let results;
+  try { results = JSON.parse(body)?.resultList?.result; } catch (_) {}
+  if (!Array.isArray(results) || results.some(r => !r || typeof r !== 'object')) throw new EuropePmcError('invalid_response', 'Europe PMC 没有返回有效的搜索结果 JSON。');
+  const hits = results.map(r => ({
     title: String(r.title || '').slice(0, 200),
     authors: String(r.authorString || '').slice(0, 120),
     year: r.pubYear || '', journal: (r.journalInfo && r.journalInfo.journal && r.journalInfo.journal.title) || r.bookOrReportDetails && r.bookOrReportDetails.publisher || '',
     doi: r.doi || '', pmcid: r.pmcid || '', open: r.isOpenAccess === 'Y',
     abstract: htmlToText(String(r.abstractText || '')).slice(0, 400),
   }));
-  return { query: q, open_only: query !== q, hits, tip: hits.length ? '有 pmcid 的用 paper_fulltext 读全文；没有的可以拿 doi 用 find_open_copy 找合法的免费版本' : '没搜到。换英文关键词、去掉年份，或者 open_only=false 看看付费的有哪些（再用 find_open_copy 找免费版）' };
+  return { query: q, open_only: openOnly, hits, tip: hits.length ? '有 pmcid 且 open=true 时优先用 paper_fulltext；其余有 DOI 的用 find_open_copy 找合法免费版本。' : '没搜到。换英文关键词、去掉年份，或用 open_only=false 查找更多记录。' };
 }
 
 async function paperFulltext(args) {
   const id = String(args && args.pmcid || '').trim().toUpperCase();
-  if (!/^PMC\d{3,10}$/.test(id)) throw new Error('pmcid 的格式是 PMC 加数字，比如 PMC1234567');
+  if (!/^PMC\d{1,10}$/.test(id)) throw new Error('pmcid 的格式是 PMC 加数字，比如 PMC1234567');
   const start = Math.max(0, Math.floor(Number(args && args.start) || 0));
-  const page = await fetchText(EPMC + '/' + id + '/fullTextXML', { keepMarkup: true }).catch(e => { throw new Error(/404/.test(e.message) ? '这篇在 Europe PMC 没有可读的全文' : e.message); });
+  const xml = await fetchEuropePmc('/' + id + '/fullTextXML', true);
+  if (!/<article(?:\s|>)/i.test(xml)) throw new EuropePmcError('invalid_response', 'Europe PMC 没有返回有效的全文 XML。');
+  const body = /<body(?:\s[^>]*)?>([\s\S]*?)<\/body>/i.exec(xml);
+  if (!body || !htmlToText(body[1])) throw noEuropePmcFulltext();
   // 参考文献列表很长、对读书没用，先拿掉
-  const text = htmlToText(page.text.replace(/<ref-list[\s\S]*?<\/ref-list>/gi, ' '));
+  const text = htmlToText(xml.replace(/<ref-list[\s\S]*?<\/ref-list>/gi, ' '));
+  const title = htmlToText((/<article-title\b[^>]*>([\s\S]*?)<\/article-title>/i.exec(xml) || [])[1] || '').slice(0, 120);
   const part = text.slice(start, start + PAGE_CHARS), end = start + part.length;
   return {
-    pmcid: id, url: 'https://europepmc.org/article/PMC/' + id, start, end, total: text.length,
+    pmcid: id, title, url: 'https://europepmc.org/article/PMC/' + id, start, end, total: text.length,
     more: end < text.length ? `还有 ${text.length - end} 字没看，想接着读就再调用一次，start=${end}` : '已经到结尾',
     text: part,
   };
@@ -162,13 +251,13 @@ const SHELF_TOOLS = [
 const SHELF_NAMES = new Set(SHELF_TOOLS.map(t => t.function.name));
 
 const TOOLS = [
-  { type: 'function', function: { name: 'fetch_page', description: '打开一个网址，读它的正文（去掉了网页框架，只剩文字）。每次给 6000 字；长文想往下读，就用 start 接着读。搜索结果只给摘要，想读原文就用这个。',
+  { type: 'function', function: { name: 'fetch_page', description: '打开网页读正文，每次给 6000 字，用 start 续读。找论文优先用 paper_search；已有 PMC 文章网址会从 Europe PMC 读取开放全文。',
     parameters: { type: 'object', properties: { url: { type: 'string' }, start: { type: 'integer', description: '从第几个字开始读，默认 0' } }, required: ['url'] } } },
   { type: 'function', function: { name: 'wikisource_search', description: '在维基文库（公版古籍、诗文、经典译本的全文库）里搜篇目，返回标题和网址。中文古籍用 lang=zh，英文公版书用 lang=en。',
     parameters: { type: 'object', properties: { query: { type: 'string' }, lang: { type: 'string', enum: ['zh', 'en', 'ja', 'fr', 'de'] } }, required: ['query'] } } },
-  { type: 'function', function: { name: 'paper_search', description: '搜学术论文（生物医学、神经科学、心理学等，Europe PMC 收录的期刊和预印本）。默认只找能免费读全文的；返回标题、作者、年份、摘要、doi、pmcid。期刊网站和 PMC 网页会拦程序，读论文走这个。用英文关键词效果最好。',
+  { type: 'function', function: { name: 'paper_search', description: '用 Europe PMC 搜学术论文（生物医学、神经科学、心理学等）。返回标题、作者、年份、摘要、doi、pmcid 和 open（是否开放获取）。默认筛选开放获取，英文关键词效果最好。',
     parameters: { type: 'object', properties: { query: { type: 'string' }, open_only: { type: 'boolean', description: '默认 true，只找开放全文的' } }, required: ['query'] } } },
-  { type: 'function', function: { name: 'paper_fulltext', description: '按 pmcid 读一篇开放论文的全文（去掉了参考文献）。每次 6000 字，长文用 start 接着读。',
+  { type: 'function', function: { name: 'paper_fulltext', description: '按 pmcid 读 Europe PMC 提供的开放全文，每次 6000 字，用 start 续读。no_fulltext 表示该接口没有全文，可用 DOI 找免费版本；timeout/network 是连接问题，rejected 是访问被拒。',
     parameters: { type: 'object', properties: { pmcid: { type: 'string', description: '形如 PMC1234567' }, start: { type: 'integer', description: '从第几个字开始读，默认 0' } }, required: ['pmcid'] } } },
   { type: 'function', function: { name: 'find_open_copy', description: '给一篇论文的 doi，查它有没有合法的免费版本（作者自存稿、预印本、机构仓库），返回能打开的网址。付费墙后面的论文先用这个找找。',
     parameters: { type: 'object', properties: { doi: { type: 'string' } }, required: ['doi'] } } },
@@ -190,7 +279,7 @@ async function runTool(name, argText, context = {}) {
     if (name === 'paper_fulltext') return await paperFulltext(args);
     if (name === 'find_open_copy') return await findOpenCopy(args);
     return { error: '没有这个工具' };
-  } catch (e) { return { error: String(e.message || e).slice(0, 200) }; }
+  } catch (e) { return { error: String(e.message || e).slice(0, 200), ...(e instanceof EuropePmcError && { code: e.code }) }; }
 }
 
 module.exports = { TOOLS, SHELF_NAMES, runTool, htmlToText, privateIp };
