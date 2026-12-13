@@ -59,6 +59,22 @@ function withLock(cid, fn) {
 }
 
 const shelf = createShelf({ DATA, readJson, writeJson, withLock });
+const lab = process.env.LAB_CID ? require('./lab').createLab({
+  DATA, readJson, writeJson, withLock, localDay, cid:process.env.LAB_CID,
+  model:process.env.LAB_MODEL, key:OR_KEY, url:OR_URL, socket:process.env.LAB_SOCKET,
+  limit:Number(process.env.LAB_DAILY_LIMIT || 1),
+}) : null;
+function toolsFor(cid) {
+  return lab && cid === lab.cid ? [...readingTools.TOOLS, lab.visit] : readingTools.TOOLS;
+}
+async function dispatchTool(name, raw, ctx) {
+  if (lab && name === lab.visit.function.name) {
+    let args;
+    try { args = JSON.parse(raw); } catch { return {error:'研究参数格式错误'}; }
+    return lab.request(ctx.cid,args);
+  }
+  return readingTools.runTool(name,raw,ctx);
+}
 
 /* ---------- 记忆副本：只收需要的字段，长度设上限 ---------- */
 const str = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
@@ -183,7 +199,7 @@ async function readNow(cid) {
   const ask = async (round, toolChoice) => {
     const payload = {
       model, max_tokens: 6000,   // 爱思考的模型（如 Fable）思考也算在里面，留足余量；只按实际用量计费
-      messages, tools: readingTools.TOOLS, tool_choice: toolChoice,
+      messages, tools: toolsFor(cid), tool_choice: toolChoice,
       ...(round === 0 ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
     };
     const res = await fetch(OR_URL, {
@@ -209,7 +225,7 @@ async function readNow(cid) {
     pushAssistant(msg, calls);
     for (const c of calls) {
       const fn = c.function || {};
-      const r = await readingTools.runTool(fn.name, fn.arguments, { shelf, cid, fromName: snap.name || cid });
+      const r = await dispatchTool(fn.name, fn.arguments, { shelf, cid, fromName: snap.name || cid });
       if ((fn.name === 'fetch_page' || fn.name === 'paper_fulltext') && r && r.url && !r.error) opened.push(r.url);
       const isShelf = readingTools.SHELF_NAMES.has(fn.name);
       if (fn.name === 'shelf_read' && r && !r.error && r.text && r.source) shelfOpened.push(r.source);
@@ -397,6 +413,7 @@ async function mergeCompanionData(source, target, body) {
   if (!validId(source) || !validId(target) || source === target) throw httpError(400, '角色不对');
   const next = cleanSnapshot(body.snapshot);
   const ids = [source, target].sort();
+  if (lab && (source === lab.cid || target === lab.cid) && lab.busy()) throw httpError(409, "研究正在进行，请稍后合并");
   if (running.has(source) || running.has(target)) throw httpError(409, '角色正在读书，请读完再合并');
   // Reserve both IDs against manual and scheduled reading while merging.
   running.add(source); running.add(target);
@@ -449,14 +466,14 @@ async function route(req, url) {
     const body = await readBody(req);
     return mergeCompanionData(body.source, body.target, body);
   }
-  if (url.pathname === '/shelf/tools' && req.method === 'GET') return { tools: readingTools.TOOLS };
+  if (url.pathname === '/shelf/tools' && req.method === 'GET') return lab ? {tools:toolsFor(lab.cid), labOwner:lab.cid} : { tools: readingTools.TOOLS };
   if (url.pathname === '/shelf/call' && req.method === 'POST') {
     const body = await readBody(req);
-    if (!body || !validId(body.cid) || !readingTools.TOOLS.some(t => t.function.name === body.name) ||
+    if (!body || !validId(body.cid) || !toolsFor(body.cid).some(t => t.function.name === body.name) ||
         !body.args || typeof body.args !== 'object' || Array.isArray(body.args)) throw httpError(400, '书架工具参数不对');
     const snap = await readJson(path.join(dirOf(body.cid), 'snapshot.json'), null);
     // The client binds cid to the originating chat, never to model-supplied arguments.
-    return readingTools.runTool(body.name, JSON.stringify(body.args), { shelf, cid: body.cid, fromName: str(snap && snap.name || body.fromName, 60) });
+    return dispatchTool(body.name, JSON.stringify(body.args), { shelf, cid: body.cid, fromName: str(snap && snap.name || body.fromName, 60) });
   }
   if (parts[0] === 'shelf') return shelf.route(req.method, url, ['POST', 'PATCH'].includes(req.method) ? await readBody(req) : {});
   if (url.pathname === '/voice/token' && req.method === 'POST') {
@@ -505,7 +522,9 @@ async function route(req, url) {
   // 留言：取还没送达的；小岛存好之后再确认，确认之前重复取到也没关系（小岛按 id 去重）
   if (area === 'notes' && !action && req.method === 'GET') {
     const list = await readJson(path.join(dirOf(cid), 'readings.json'), []);
-    return { notes: list.filter(r => r.note && !r.noteDelivered).map(r => ({ id: r.id, at: r.at, text: r.note })).reverse() };
+    const notes = list.filter(r => r.note && !r.noteDelivered).map(r => ({ id: r.id, at: r.at, text: r.note })).reverse();
+    if (lab && cid === lab.cid) notes.push(...(await lab.pending()).slice(0, 2));
+    return { notes };
   }
   if (area === 'notes' && action === 'ack' && req.method === 'POST') {
     const ids = new Set(((await readBody(req)).ids || []).filter(x => typeof x === 'string').slice(0, 50));
@@ -513,6 +532,7 @@ async function route(req, url) {
       const file = path.join(dirOf(cid), 'readings.json'), list = await readJson(file, []);
       let n = 0; for (const r of list) if (ids.has(r.id) && r.note && !r.noteDelivered) { r.noteDelivered = true; r.noteDeliveredAt = Date.now(); n++; }
       if (n) await writeJson(file, list);
+      if (lab && cid === lab.cid) n += await lab.ack(ids);
       return { ok: true, acked: n };
     });
   }

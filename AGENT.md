@@ -111,3 +111,7 @@
 - 旧日子（IndexedDB v2 新增 archive / days）：搬进来的旧对话只读，不进聊天上下文。按天整理：每天一句「那天」+ 几张卡（created 用那天的时间，免得挤掉最近的卡）；全部翻完由说话的模型写「来路」，存 meta.origin，放进 system。每天那句也参与相关召回。认 claude.ai 的 conversations.json 和 `app: 'field-import'` 文件；句子 ID 由来源 ID + 时间 + 内容哈希生成，重复导入自动跳过。
 - 备份导入在一个事务里清空再写入，失败整笔回滚；导入前先导出一份当前数据。
 - 改完更新 `VERSION`，在浏览器里实际打开验证。
+
+## 私人研究室
+- 见 server/lab/README.md。仅配置 LAB_CID 才启用。普通聊天与自由时间只允许 research_visit，私有工具仅传给独立服务端会话，不要并入共享 TOOLS。私稿不可写入 readings、普通聊天或调试日志；仅 research_share 的快照可随主线留言投递。
+- 研究目录不随角色合并，版本只追加。计算服务只走独立受限 worker，不允许直接在 Node 宿主执行。测试 node tools/test_lab.cjs；真实容器另跑 tools/test_lab_worker.py。
