@@ -1062,7 +1062,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-13 · 私人研究室</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-13 · 编辑动态</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -1143,7 +1143,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <div class="sheet">
     <div class="grabber"></div>
     <div class="sheet-head">
-      <div class="sheet-title">动态</div>
+      <div class="sheet-title" id="moment-title">动态</div>
       <button class="sheet-x" type="button" aria-label="关闭动态" onclick="closeMoments()">×</button>
     </div>
     <div class="form">
@@ -1151,10 +1151,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <div class="moment-draft-imgs" id="moment-draft-imgs"></div>
       <input type="file" id="moment-file" accept="image/*" multiple style="display:none" onchange="pickMomentImgs(this)">
       <div style="display:flex;gap:10px">
-        <button class="comp-tab" type="button" style="margin-top:18px" onclick="document.getElementById('moment-file').click()">＋ 图片</button>
+        <button class="comp-tab" type="button" style="margin-top:18px" id="moment-add" onclick="document.getElementById('moment-file').click()">＋ 图片</button>
+        <button class="comp-tab" type="button" id="moment-cancel" style="margin-top:18px;display:none" onclick="cancelMomentEdit()">取消</button>
         <button class="btn-primary" type="button" id="moment-post" style="flex:1" onclick="postMoment()">发布</button>
       </div>
-      <div class="form-note">小岛上的每个角色下次和你聊天时会看到（不用 TA 回复、不额外发请求）。两周前的不再递过去。</div>
+      <div class="form-note" id="moment-edit-note" hidden>看过的角色不会再收到。原聊天里仍保留当时的文字和图片。</div>
+      <div class="form-note" id="moment-new-note">小岛上的每个角色下次和你聊天时会看到（不用 TA 回复、不额外发请求）。两周前的不再递过去。</div>
       <div id="moments-list" style="margin-top:6px"></div>
     </div>
   </div>
@@ -2263,10 +2265,47 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   try { moments = JSON.parse(localStorage.getItem('islet_moments') || '[]'); } catch (e) { moments = []; }
   if (!Array.isArray(moments)) moments = [];
   function saveMoments() { return lsSet('islet_moments', JSON.stringify(moments)); }
-  let momentDraft = [];   // [{id, blob, url}]
+  function momentImageIds(p) { return (p.imgs || []).concat(p.previousImgs || []); }
+  let momentDraft = [], momentEdit = null, momentPosting = false, momentPicking = false;
+  function updateMomentControls() {
+    const busy = momentPosting || momentPicking;
+    for (const id of ['moment-add', 'moment-post', 'moment-cancel']) $(id).disabled = busy;
+    $('moment-text').readOnly = momentPosting;
+    $('moment-title').textContent = momentEdit ? '编辑动态' : '动态';
+    $('moment-post').textContent = momentEdit ? '保存' : '发布';
+    $('moment-cancel').style.display = momentEdit ? 'block' : 'none';
+    $('moment-edit-note').hidden = !momentEdit;
+    $('moment-new-note').hidden = !!momentEdit;
+    $('moments-list').hidden = !!momentEdit;
+  }
+  function editMoment(post) {
+    if (momentEdit || momentPosting || momentPicking) return;
+    momentEdit = { post, text: $('moment-text').value, draft: momentDraft };
+    momentDraft = (post.imgs || []).map(id => ({ id }));
+    $('moment-text').value = post.text || '';
+    updateMomentControls();
+    renderMomentDraft();
+    $('moment-text').parentElement.scrollTop = 0;
+    $('moment-text').focus();
+  }
+  function finishMomentDraft() {
+    momentDraft = momentEdit ? momentEdit.draft : [];
+    $('moment-text').value = momentEdit ? momentEdit.text : '';
+    momentEdit = null;
+    updateMomentControls();
+    renderMomentDraft();
+  }
+  function cancelMomentEdit() {
+    if (!momentEdit || momentPosting || momentPicking) return;
+    momentDraft.forEach(p => { if (p.url) URL.revokeObjectURL(p.url); });
+    finishMomentDraft();
+  }
   function openMoments() { renderMomentDraft(); renderMoments(); show('moments-overlay'); closeDrawer(); }
   function closeMoments() { hide('moments-overlay'); }
   async function pickMomentImgs(inp) {
+    if (momentPosting || momentPicking) return;
+    momentPicking = true;
+    updateMomentControls();
     const files = Array.from(inp.files || []);
     try { inp.value = ''; } catch (e) {}
     for (const f of files) {
@@ -2275,6 +2314,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       try { const { blob } = await compressImage(f, 1024, 0.8); momentDraft.push({ id: genId(), blob, url: URL.createObjectURL(blob) }); }
       catch (e) { toast('这张图读不了：' + (e.message || e)); }
     }
+    momentPicking = false;
+    updateMomentControls();
     renderMomentDraft();
   }
   function renderMomentDraft() {
@@ -2282,45 +2323,70 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     w.innerHTML = '';
     momentDraft.forEach(p => {
       const d = document.createElement('div'); d.className = 'thumb';
-      const img = document.createElement('img'); img.src = p.url; img.alt = '';
+      const img = document.createElement('img'); img.alt = '';
+      if (p.url) img.src = p.url;
+      else imgUrl(p.id).then(u => { if (u) img.src = u; else img.alt = '图片缺失'; });
       const rm = document.createElement('button'); rm.className = 'rm'; rm.type = 'button'; rm.textContent = '×'; rm.setAttribute('aria-label', '去掉这张图');
-      rm.onclick = () => { URL.revokeObjectURL(p.url); momentDraft = momentDraft.filter(x => x !== p); renderMomentDraft(); };
+      rm.onclick = () => { if (momentPosting) return; if (p.url) URL.revokeObjectURL(p.url); momentDraft = momentDraft.filter(x => x !== p); renderMomentDraft(); };
       d.appendChild(img); d.appendChild(rm); w.appendChild(d);
     });
   }
-  let momentPosting = false;
   async function postMoment() {
-    if (momentPosting) return;
+    if (momentPosting || momentPicking) return;
     const text = $('moment-text').value.trim();
     if (!text && !momentDraft.length) { toast('写点什么或加张图'); return; }
-    momentPosting = true; $('moment-post').disabled = true;
-    const draft = momentDraft.slice();
+    momentPosting = true;
+    updateMomentControls();
+    const original = momentEdit && momentEdit.post;
+    const added = momentDraft.filter(p => p.blob);
+    const imgs = momentDraft.map(p => p.id);
+    let removed = [];
     try {
-      for (const p of draft) {   // 图先写进库并读回，确认存好了再发
+      for (const p of added) {
         await imgPut({ id: p.id, blob: p.blob, created: Date.now() });
         if (!(await imgGet(p.id))) throw new Error('图片没存进本机');
       }
-      const post = { id: 'mo_' + genId(), ts: Date.now(), text, imgs: draft.map(p => p.id) };
-      moments.unshift(post);
-      if (!saveMoments()) { moments.shift(); throw new Error('本机存储写不进去'); }
-      draft.forEach(p => imgUrlCache.set(p.id, p.url));
-      momentDraft = []; $('moment-text').value = '';
-      renderMomentDraft(); renderMoments();
-      toast('发好了，大家下次聊天时会看到');
+      const next = moments.slice();
+      if (original) {
+        const index = next.indexOf(original);
+        if (index < 0 || JSON.stringify(next) !== (localStorage.getItem('islet_moments') || '[]'))
+          throw new Error('动态已变动，请刷新后再编辑');
+        const updated = { ...original, text, imgs };
+        removed = (original.imgs || []).filter(id => !imgs.includes(id));
+        // 看过的角色可能仍在聊天快照里引用旧图，随动态一起备份和删除。
+        if (removed.length && companions.some(c => c.momentSeen >= original.ts)) {
+          updated.previousImgs = (original.previousImgs || []).concat(removed);
+          removed = [];
+        }
+        next[index] = updated;
+      } else {
+        next.unshift({ id: 'mo_' + genId(), ts: Date.now(), text, imgs });
+      }
+      if (!lsSet('islet_moments', JSON.stringify(next))) throw new Error('本机存储写不进去');
+      moments = next;
     } catch (e) {
-      for (const p of draft) await idbDel('imgs', p.id).catch(() => {});
-      uiAlert('没发出去：' + (e && e.message || e));
-    } finally { momentPosting = false; $('moment-post').disabled = false; }
+      for (const p of added) await idbDel('imgs', p.id).catch(() => {});
+      uiAlert((original ? '没保存成功：' : '没发出去：') + (e && e.message || e));
+      return;
+    } finally { momentPosting = false; updateMomentControls(); }
+    added.forEach(p => imgUrlCache.set(p.id, p.url));
+    finishMomentDraft();
+    renderMoments();
+    toast(original ? '动态已保存' : '发好了，大家下次聊天时会看到');
+    await removeMomentImages(removed);
+  }
+  async function removeMomentImages(ids) {
+    for (const i of ids) {
+      const u = imgUrlCache.get(i); if (u) { URL.revokeObjectURL(u); imgUrlCache.delete(i); }
+      await idbDel('imgs', i).catch(() => {});
+    }
   }
   async function deleteMoment(id) {
     const post = moments.find(p => p.id === id); if (!post) return;
     if (!(await uiConfirm('删掉这条动态？', { sub: '图片一起删。已经看到过的角色，聊天记录里还留着这条的文字。', ok: '删除', danger: true }))) return;
     moments = moments.filter(p => p.id !== id);
     if (!saveMoments()) { moments.push(post); moments.sort((a, b) => b.ts - a.ts); return; }
-    for (const i of post.imgs || []) {
-      const u = imgUrlCache.get(i); if (u) { URL.revokeObjectURL(u); imgUrlCache.delete(i); }
-      await idbDel('imgs', i).catch(() => {});
-    }
+    await removeMomentImages(momentImageIds(post));
     renderMoments();
   }
   function fmtMomentTime(ts) {
@@ -2348,10 +2414,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const seen = companions.filter(c => (c.momentSeen || 0) >= p.ts).map(c => c.name);
       const stale = Date.now() - p.ts > MOMENT_FRESH;
       const meta = document.createElement('div'); meta.className = 'moment-meta';
-      meta.innerHTML = '<span></span><span class="seen"></span><button type="button">删除</button>';
+      meta.innerHTML = '<span></span><span class="seen"></span><button type="button">编辑</button><button type="button">删除</button>';
       meta.children[0].textContent = fmtMomentTime(p.ts);
       meta.children[1].textContent = seen.length ? '👀 ' + seen.join('、') : (stale ? '没人看到，已过两周' : '还没人看到');
-      meta.children[2].onclick = () => deleteMoment(p.id);
+      meta.children[2].onclick = () => editMoment(p);
+      meta.children[3].onclick = () => deleteMoment(p.id);
       div.appendChild(meta);
       list.appendChild(div);
     });
@@ -2564,7 +2631,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     try { diaries = await allDiaries(); } catch (e) { await uiAlert('日记未能完整读取，本次备份没有生成，请重试'); return false; }
     const sessionMsgs = {};
     for (const s of sessions) sessionMsgs[s.id] = await loadChunk(s.id);   // 冷块在 IndexedDB 里，一并读出
-    const attachments = await collectAttachments(Object.values(sessionMsgs).concat([moments.map(p => ({ imgs: p.imgs || [] }))]));   // v2 起带图片与文件；动态的图也带上
+    const attachments = await collectAttachments(Object.values(sessionMsgs).concat([moments.map(p => ({ imgs: momentImageIds(p) }))]));   // v2 起带图片与文件；动态的图也带上
     const data = {
       app: 'islet', version: 2, exportedAt: new Date().toISOString(),
       companions, sessions, sessionMsgs, attachments, diaries, moments,
@@ -2756,10 +2823,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           if (Array.isArray(data.habits)) localStorage.setItem('islet_habits', JSON.stringify(data.habits));
           if (Array.isArray(data.arena)) localStorage.setItem('islet_arena', JSON.stringify(data.arena));
           if (Array.isArray(data.moments)) {   // 旧备份没有动态：本机的原样留着
-            const keepImg = new Set(data.moments.flatMap(p => p.imgs || []));
+            const keepImg = new Set(data.moments.flatMap(momentImageIds));
             const oldMo = moments;
             localStorage.setItem('islet_moments', JSON.stringify(data.moments));
-            for (const p of oldMo) for (const i of (p.imgs || [])) if (!keepImg.has(i)) await idbDel('imgs', i).catch(() => {});
+            for (const p of oldMo) for (const i of momentImageIds(p)) if (!keepImg.has(i)) await idbDel('imgs', i).catch(() => {});
           }
         } catch (e) {}
         // 最后清旧块和新数据里没人引用的旧附件
