@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up private lab files
+
+[Service]
+Type=oneshot
+User=islet
+Group=islet
+ExecStart=/usr/bin/python3 -I -B /opt/islet/server/lab/backup.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/islet-server
+PrivateNetwork=yes
