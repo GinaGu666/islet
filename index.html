@@ -3960,7 +3960,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function openPicker() { pickerCb = null; show('picker-overlay'); const pf = $('picker-for'); if (pf) pf.textContent = companions.length ? ' · 固定给「' + activeCompanion().name + '」' : ''; const s = $('model-search'); s.value = ''; renderModelList(''); loadRouteOptions(); setTimeout(() => s.focus(), 300); }
   function closePicker() { pickerCb = null; if (routeController) routeController.abort(); hide('picker-overlay'); }
 
-  // 供应商按模型固定，不从模型作者名猜测。公开端点目录无需发送任何钥匙或聊天内容。
+  // Claude 固定线路，其他模型按手选设置。公开端点目录无需发送任何钥匙或聊天内容。
   function routingModel(id) { const s = typeof id === 'string' ? id.split(':')[0].trim() : ''; return /^[a-z0-9._-]+\/[a-z0-9._-]+$/i.test(s) ? s : ''; }
   function validRoute(s) { return typeof s === 'string' && /^[a-z0-9][a-z0-9_-]{0,79}$/.test(s); }
   function sanitizeModelRoutes(value) {
@@ -3969,9 +3969,24 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     return out;
   }
   function readModelRoutes() { try { return sanitizeModelRoutes(JSON.parse(localStorage.getItem('islet_or_routes') || '{}')); } catch (e) { return {}; } }
-  function modelRoute(model) { return readModelRoutes()[routingModel(model)] || ''; }
+  function claudeProvider(model) {
+    const id = String(model || '').split(':')[0].trim().toLowerCase();
+    if (!/^anthropic\/(?:claude|fable)(?:[-._]|$)/.test(id)) return null;
+    return { only: [id.includes('fable') ? 'azure' : 'amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
+  }
+  function modelRoute(model) { return claudeProvider(model)?.only[0] || readModelRoutes()[routingModel(model)] || ''; }
   function routeName(slug) { return ({ anthropic: 'Anthropic', 'claude-on-aws': 'Claude Platform on AWS', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex', azure: 'Azure' })[slug] || slug; }
-  function applyModelRoute(payload, model) { const p = modelRoute(model); if (p) payload.provider = { only: [p], allow_fallbacks: false }; return payload; }
+  function applyModelRoute(payload, model) {
+    const fixed = claudeProvider(payload.model || model);
+    if (fixed) {
+      delete payload.models;
+      payload.provider = fixed;
+    } else {
+      const p = modelRoute(model);
+      if (p) payload.provider = { only: [p], allow_fallbacks: false };
+    }
+    return payload;
+  }
 
   /* 请求诊断只在当前界面显示，不存入聊天、备份或模型上下文。不展示原始请求/响应头。 */
   function requestContext(model, payload, url) {
@@ -4058,6 +4073,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (saved) sel.appendChild(routeOption(saved, routeName(saved) + '（已指定）'));
     sel.value = saved;
     $('route-model').textContent = '当前模型：' + prettyName(selectedModel);
+    sel.disabled = !!claudeProvider(model);
+    $('route-note').hidden = sel.disabled;
+    if (sel.disabled) {
+      sel.replaceChildren(routeOption(saved, routeName(saved) + '（固定）'));
+      $('route-status').textContent = 'Claude 已固定供应商，禁止回退。已请求 ZDR 并禁止数据收集。严格零保留还需在 OpenRouter 隐私设置中选 ZDR only。';
+      return;
+    }
     $('route-status').textContent = '正在读取可选供应商…';
     if (!model) { $('route-status').textContent = '这个模型标识暂不支持读取供应商。'; return; }
     const controller = new AbortController(); routeController = controller;
@@ -4087,7 +4109,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   function saveRouteSelection() {
     const sel = $('route-select'), model = $('route-panel').dataset.model, chosen = sel.value;
-    if (pickerCb || model !== routingModel(selectedModel) || (chosen && !validRoute(chosen))) return;
+    if (pickerCb || claudeProvider(model) || model !== routingModel(selectedModel) || (chosen && !validRoute(chosen))) return;
     if (isLoading) { sel.value = modelRoute(model); toast('等这条回复结束后再换供应商'); return; }
     const routes = readModelRoutes(); if (chosen) routes[model] = chosen; else delete routes[model];
     if (!lsSet('islet_or_routes', JSON.stringify(routes))) { sel.value = modelRoute(model); return; }
