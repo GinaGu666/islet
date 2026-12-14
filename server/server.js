@@ -153,6 +153,12 @@ function agoText(ms) {
   const h = ms / 3600e3;
   return h < 1 ? '不到一小时' : h < 48 ? '约 ' + Math.round(h) + ' 小时' : '约 ' + Math.round(h / 24) + ' 天';
 }
+function claudeProvider(model) {
+  const id = String(model || '').split(':')[0].trim().toLowerCase();
+  if (!/^anthropic\/(?:claude|fable)(?:[-._]|$)/.test(id)) return null;
+  return { only: [id.includes('fable') ? 'azure' : 'amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
+}
+
 function freeTimePrompt(snap, past, presence) {
   // 和小岛的常驻层一致：置顶 + 还没兑现的约定（done = 已兑现，按普通卡对待）
   const isCore = k => k.p || (k.c === '约定' && !k.done);
@@ -202,6 +208,8 @@ async function readNow(cid) {
       messages, tools: toolsFor(cid), tool_choice: toolChoice,
       ...(round === 0 ? { plugins: [{ id: 'web', max_results: 5 }] } : {}),
     };
+    const provider = claudeProvider(model);
+    if (provider) payload.provider = provider;
     const res = await fetch(OR_URL, {
       method: 'POST', signal: AbortSignal.timeout(180e3),
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + OR_KEY, 'X-Title': 'islet free time' },
