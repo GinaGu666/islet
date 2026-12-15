@@ -45,6 +45,19 @@ const path = require('node:path');
     assert.match(await p.innerText('#wl-list'),/记错了/);
     await p.evaluate(()=>{wlCount(1);wlRender(4);});
     assert.match(await p.innerText('#wl-list'),/1 回/);
+    assert.equal(await p.locator('#wl-glow').count(),1);
+    for (let n=1; n<=12; n++) {
+      if (n>1) await p.click('button[onclick="wlCount(1)"]');
+      assert.equal(await p.locator('.wl-chalk path').count(),n);
+      assert.equal(await p.locator('.wl-chalk svg').count(),Math.ceil(n/5));
+      assert.equal(await p.locator('.wl-chalk svg:last-child path').count(),(n-1)%5+1);
+    }
+    if(process.env.WALL) await p.locator('#wl-home').screenshot({path:process.env.WALL,animations:'disabled'});
+    await p.evaluate(()=>{for(let i=0;i<13;i++) wlCount(-1);});
+    assert.equal(await p.locator('.wl-chalk path').count(),0);
+    assert.match(await p.innerText('#wl-list'),/0 回/);
+    await p.evaluate(()=>renderDrawerCompanions());
+    assert.match(await p.locator('#drawer-companions').textContent(), /守灯人/);
     await p.click('button[onclick="wlMove()"]');
     await p.click('#dlg-btns button:first-child');
     assert.doesNotMatch(await p.locator('#drawer-companions').textContent(), /守灯人/);
