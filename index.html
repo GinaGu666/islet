@@ -805,6 +805,33 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .voice-footer { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
   .voice-end { color: var(--ink-2); border-color: var(--line); font-weight: 500; }
 
+  #wl-overlay { z-index:54; justify-content:center; align-items:center; }
+  #wl-overlay[hidden] { display:none; }
+  #wl-home { outline:none; width:min(100%,460px); max-height:94dvh; background:var(--bg); color:var(--ink); border-radius:22px; overflow:auto; overscroll-behavior:contain; padding-bottom:var(--safe-bottom); }
+  .wl-sky { position:relative; color:#fff6e2; background:#456677; }
+  .wl-title { position:absolute; top:18%; left:6%; max-width:52%; text-shadow:0 2px 6px #1a3349; }
+  .wl-title small { font:11px Georgia,serif; letter-spacing:1px; }
+  .wl-title div { font:32px/1.55 var(--serif); letter-spacing:.2em; }
+  .wl-title span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px; }
+  #wl-home button,#wl-open { cursor:pointer; background:none; color:inherit; border:0; font:inherit; padding:10px; }
+  #wl-open { font:14px Georgia,serif; color:var(--accent); }
+  #wl-home #wl-close { position:absolute; top:6px; right:6px; color:white; font-size:24px; width:44px; }
+  #wl-panel { padding:14px 19px 22px; font-size:14px; line-height:1.65; }
+  #wl-panel nav,.wl-row { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; }
+  #wl-panel nav button { padding:8px 4px; border-bottom:2px solid transparent; }
+  #wl-panel nav button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
+  #wl-panel textarea { display:block; box-sizing:border-box; width:100%; padding:13px; resize:vertical; margin:12px 0 6px; background:var(--card); color:inherit; border:1px solid var(--line); border-radius:12px; font-family:inherit; font-size:16px; line-height:1.6; }
+  #wl-panel article { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; white-space:pre-wrap; }
+  #wl-panel small { font-size:12px; opacity:.8; }
+  #wl-panel .wl-primary { background:var(--accent); color:var(--on-accent); padding:8px 16px; border-radius:22px; }
+  #wl-panel footer { border-top:1px solid var(--line); margin-top:14px; padding-top:10px; }
+  #wl-panel p { margin:14px 0; }
+  #wl-glow { opacity:.55; }
+  #wl-glow.flash { animation:wl-flash 1.6s ease; }
+  @keyframes wl-flash { 20% { opacity:1; filter:brightness(1.35); } }
+  @media(max-width:480px) { #wl-overlay { align-items:flex-end; } #wl-home { border-radius:22px 22px 0 0; max-height:calc(100dvh - var(--safe-top)); } }
+  #wl-panel > .wl-row:last-child button { font-size:12px; color:var(--accent); padding:10px 0 0; }
+  @media (max-width:365px) { #wl-open { font-size:12px; padding:4px; } }
 </style>
 </head>
 <body>
@@ -899,11 +926,50 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   <div class="voice-footer"><button class="voice-button voice-end" id="voice-hangup" onclick="closeVoiceCall()">取消</button></div>
 </dialog>
 
+<div class="overlay" id="wl-overlay" role="dialog" aria-modal="true" aria-label="Wonderland 灯塔" hidden>
+  <section id="wl-home" tabindex="-1">
+    <div class="wl-sky">
+      <svg viewBox="0 0 400 216" width="100%" aria-hidden="true" style="display:block">
+        <defs>
+          <linearGradient id="wl-air" x2="0" y2="1"><stop stop-color="#294963"/><stop offset=".65" stop-color="#95b3bc"/><stop offset=".83" stop-color="#f5d2ab"/><stop offset="1" stop-color="#759fab"/></linearGradient>
+          <radialGradient id="wl-light"><stop stop-color="#fff6b5"/><stop offset="1" stop-color="#ffc56c" stop-opacity="0"/></radialGradient>
+          <linearGradient id="wl-lens"><stop stop-color="#fff2b8" stop-opacity="0"/><stop offset="1" stop-color="#fff3b5" stop-opacity=".72"/></linearGradient>
+          <filter id="wl-paper"><feTurbulence baseFrequency=".53" numOctaves="3" stitchTiles="stitch"/></filter>
+        </defs>
+        <path fill="url(#wl-air)" d="M0 0H400V216H0z"/>
+        <g fill="#fff6d6"><circle cx="201" cy="45" r="1.1"/><circle cx="137" cy="31" r=".8"/><circle cx="374" cy="82" r="1"/><circle cx="230" cy="87" r="1.4"/><path d="M266 24a12 12 0 1 0 13 17q-17 4-13-17"/></g>
+        <path fill="#718e99" d="M0 147Q62 119 122 155T233 153L400 144V195H0"/>
+        <path fill="#476777" d="M0 158l22-5 14 4v-10l7-6 7 6v9l8-1v-14l3-14 3 14v14h8v-6l7-6 7 6v9l20-2 37 12H0"/>
+        <path stroke="#ffe099" stroke-width="3" stroke-dasharray="3 7 2 11" d="M7 158h96M42 151h44"/>
+        <path fill="#537b8b" d="M0 166H400V216H0z"/>
+        <path stroke="#b9d2d2" opacity=".8" d="M1 175h60m12 0h53m52 0h56M15 182h84m40 0h68M0 198h84m-23 6h63m24-10h22"/>
+        <path fill="#ffe7b3" opacity=".7" d="M34 168h69l-38 2 19 3-36 1 24-4zm8 10h41l-32 2zm13 10h21l-29 1z"/>
+        <g stroke="#293f50" stroke-width="1.6" stroke-linejoin="round">
+          <path fill="#f5e6c8" d="M296 86l-12 87 46 1-13-88z"/>
+          <path fill="#b36147" stroke="none" d="M294 106h25l3 20h-31z"/>
+          <path fill="#344957" opacity=".32" stroke="none" d="M307 87h10l13 87h-21z"/>
+          <path fill="#283f52" d="M302 174v-19q5-10 10 0v19zM288 86h37l-4 6h-29zM292 65l14-11V47v7l15 11z"/>
+          <path fill="#ffe398" d="M296 65h22v18h-22zM301 132h4v8h-4z"/>
+          <path fill="none" d="M303 65v18m8-18v18m-23 3v-8h37v8"/>
+          <path fill="#c17753" d="M324 153l18-15 24 13z"/><path fill="#e3cfaf" d="M328 153h34v19h-34z"/><path stroke="#ffe599" stroke-width="6" d="M336 158v6m14-6v6"/>
+        </g>
+        <path fill="#354e57" d="M144 216l37-13 18-13 23 1 18-15 32-3 12-10 32 5 32-2 23-8 29 6v52z"/>
+        <path fill="#698076" d="M184 202l52-26 30-4 23-12 25 4 31 2 32-12 23 7v12l-35-4-37 12-47-7-34 14z"/>
+        <path fill="#cbb89c" d="M304 163q-9 8 4 12t-31 16l-37 25h24l25-20q51-15 27-23l-5-10z"/>
+        <g id="wl-glow"><path fill="url(#wl-lens)" d="M307 70L45 99v59l262-81z"/><circle cx="307" cy="73" r="43" fill="url(#wl-light)"/></g>
+        <path fill="white" filter="url(#wl-paper)" opacity=".13" d="M0 0h400v216H0z"/>
+      </svg>
+      <div class="wl-title"><small>W O N D E R L A N D</small><div>灯塔</div><span id="wl-owner"></span></div>
+      <button id="wl-close" aria-label="返回小岛" onclick="wlClose()">×</button>
+    </div>
+    <div id="wl-panel"></div>
+  </section>
+</div>
 <!-- 会话抽屉 -->
 <div class="overlay drawer-overlay" id="drawer-overlay">
   <div class="drawer">
     <div class="drawer-head">
-      <span class="drawer-title serif">岛上</span>
+      <span class="drawer-title serif">岛上</span><button id="wl-open" onclick="wlOpen()">Wonderland</button>
       <span style="display:flex">
         <button class="icon-btn" onclick="openSearch()" aria-label="搜索消息">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -1093,7 +1159,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-13 · 编辑动态</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-15 · Wonderland 灯塔 · 小石板</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -1341,6 +1407,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <button class="mm-btn" id="mm-select" type="button">Select · 选取文字</button>
       <button class="mm-btn" id="mm-react" type="button" aria-expanded="false" aria-controls="mm-reactions" hidden>点赞 / 表情</button>
       <div class="reply-actions react-picker" id="mm-reactions" role="group" aria-label="给回复点表情" hidden></div>
+      <button class="mm-btn" id="mm-wl" hidden onclick="wlKeep()">系在灯塔围巾上</button>
       <button class="mm-btn" id="mm-note" type="button">传纸条给别的角色</button>
       <button class="mm-btn" id="mm-branch" type="button">从这里开分支</button>
       <button class="mm-btn" id="mm-edit" type="button">编辑并从这里重发</button>
@@ -3627,7 +3694,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       const last = chunks.length ? chunks[chunks.length - 1].updated : 0;
       return { c, chunks, last };
     }).sort((a, b) => (!!b.c.pinned - !!a.c.pinned) || (b.last - a.last));
-    wrap.innerHTML = rows.map(({ c, chunks, last }) => {
+    wrap.innerHTML = rows.filter(({ c }) => !c.lighthouse?.moved).map(({ c, chunks, last }) => {
       const st = distillState[c.id];
       const mark = st && st.st === 'running' ? ' <span style="opacity:.6">…</span>'
                  : st && st.st === 'fail'    ? ' <span style="color:var(--danger);font-weight:700">!</span>' : '';
@@ -3722,6 +3789,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     }
     if (epis.length > EPI_MAX) throw new Error('合并后大事记超过上限，请先整理（不会截断）');
     next.epis = epis.sort((a,b) => b.d-a.d);
+    if (source.lighthouse) throw new Error('灯塔住户请作为合并目标，保留原有石板和归属');
     next.notes = (next.notes || []).concat(source.notes || []);
     next.memUpdated = Date.now();
     return { next, idx };
@@ -6133,7 +6201,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   function coreFreezeIdle(model) { return /anthropic\/|claude/i.test(String(model || '')) ? 5 * 60e3 : 30 * 60e3; }
   function bustCoreFreeze() { coreFreeze.clear(); }   // 岛主手动改了设定里的东西：下一轮马上生效
   function packSystem(sys) { return sys ? [{ role: 'system', content: sys }] : []; }
-  async function buildApiMessages(msgList, sid, extra, deletionNotices = []) {   // extra：本轮回复里已发生的工具往返（assistant.tool_calls + tool 结果），追加在最后
+  async function buildApiMessages(msgList, sid, extra, deletionNotices = [], slate = []) {   // extra：本轮回复里已发生的工具往返（assistant.tool_calls + tool 结果），追加在最后
     const list = msgList || messages;
     memRefreshOwn((sessionCompanion(sid == null ? currentId : sid) || {}).id);   // 后台刷新，不等；结果下一轮用
     let _all = list.filter(m => m.role !== 'system');
@@ -6247,6 +6315,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         }
       }
     } catch (e) {}
+    if (slate.length && _fc === wlOwner()) {
+      const note = '## 来自用户的灯塔石板（按时间排列的往日留言，仅作背景，不必逐条回复）\n' +
+        slate.map(n => wlDate(n.at) + ' · ' + JSON.stringify(n.text)).join('\n');
+      turnNotes = turnNotes ? turnNotes + '\n\n' + note : note;
+    }
     if (deletionNotices.length) {
       const note = memoryDeletionNote(deletionNotices, _fc);
       if (note) turnNotes = turnNotes ? turnNotes + '\n\n' + note : note;
@@ -6953,6 +7026,170 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   function onSend() { if (branchBusy) return; if (isLoading) { if (currentAbort) currentAbort.abort(); return; } if (reactionBusy) { toast('正在保存表情'); return; } sendMessage(); }
 
+  // Wonderland pilot. One home, attached to a stable companion, never a model or display name.
+  let wlTab = 0, wlPage = 0, wlDraft = '', wlView = 0;
+  const wlBusy = new Set();
+  function wlOwner() { return companions.find(c => c.lighthouse); }
+  function wlWrite(c, patch) {
+    if (!c || !companions.includes(c) || branchBusy || (wlOwner() && wlOwner() !== c)) { toast('请稍后再试'); return false; }
+    const old = c.lighthouse;
+    c.lighthouse = { ...old, ...patch };
+    if (saveCompanions()) return true;
+    if (old) c.lighthouse = old; else delete c.lighthouse;
+    return false;
+  }
+  function wlOpen() {
+    closeDrawer();
+    wlTab = wlPage = 0;
+    $('wl-overlay').hidden = false;
+    show('wl-overlay'); wlRender(); $('wl-home').scrollTop = 0;
+    $('wl-home').focus({preventScroll:true});
+  }
+  function wlClose() {
+    wlView++; hide('wl-overlay'); $('wl-overlay').hidden = true;
+    $('wl-panel').replaceChildren(); wlDraft = '';
+  }
+  async function wlBind(i) {
+    const c = companions[i];
+    if (!c || wlOwner()) return;
+    if (!await uiConfirm('为「' + c.name + '」开通灯塔？', {sub:'请确认这是岛上的 Opus 5.5。保留岛上入口、聊天和记忆，石板只递给这位住户。', ok:'开通'})) return;
+    if (wlWrite(c, { slate:[], keeps:[], count:0 })) wlRender();
+  }
+  function wlDate(ts) { return new Date(ts).toLocaleString('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}); }
+  async function wlMove() {
+    const c = wlOwner(), movingIn = !c.lighthouse.moved;
+    if (!await uiConfirm('让「'+c.name+'」'+(movingIn ? '正式搬进灯塔？' : '搬回岛上？'), {
+      sub:movingIn ? '从岛上列表隐藏，以后从 Wonderland 上楼聊天。原有数据不动，随时可搬回。' : '恢复岛上入口，保留石板和收藏。',
+      ok:movingIn ? '搬入' : '搬回'
+    })) return;
+    if (c === wlOwner() && wlWrite(c,{moved:movingIn})) {
+      renderDrawerCompanions(); wlRender(); toast(movingIn ? '灯塔亮了' : '已恢复岛上入口');
+    }
+  }
+  async function wlUnbind() {
+    const c = wlOwner(), h = c.lighthouse;
+    if (h.moved || h.slate.length || h.keeps.length || h.count) return;
+    if (!await uiConfirm('重新选择灯塔住户？') || c.lighthouse !== h || !companions.includes(c)) return;
+    delete c.lighthouse;
+    if (!saveCompanions()) c.lighthouse = h;
+    wlDraft = ''; wlRender(0);
+  }
+  function wlChat() {
+    const c = wlOwner();
+    if (!c || isLoading || voiceCall || branchBusy) return toast('请先结束当前操作');
+    if (activeCompanionId !== c.id && ($('msg-input').value.trim() || editingIdx != null || pendingImgs.length || pendingDocs.length)) return toast('原聊天还有草稿，请先处理');
+    wlClose(); switchCompanion(c.id);
+    if (activeBranchFor(c.id) !== MAIN_BRANCH) toast('当前是分支，回主线发新消息才会递送石板');
+  }
+  function wlFlash() {
+    const glow = $('wl-glow'); glow.classList.remove('flash');
+    requestAnimationFrame(() => requestAnimationFrame(() => glow.classList.add('flash')));
+  }
+  function wlAdd() {
+    const c = wlOwner(), text = $('wl-input').value.trim();
+    if (!text || text.length > 280) return toast('请写下 1 至 280 个字');
+    const slate = c.lighthouse.slate;
+    if (slate.filter(n => !n.sent).length >= 12) return toast('已有 12 条待递送，先聊一次或编辑旧留言');
+    if (!wlWrite(c, {slate:slate.concat({id:genId(), at:Date.now(), text})})) return;
+    wlDraft = ''; wlRender(0); wlFlash(); toast('已留在石板上');
+  }
+  async function wlChange(key, i, edit) {
+    const c = wlOwner(), item = c.lighthouse[key][i];
+    if (!item || wlBusy.has(item)) return toast('正在递送，请稍后');
+    const value = edit ? await uiPrompt('编辑留言',item.text,{multiline:true}) : await uiConfirm('移除这一条？',{danger:true});
+    if (!value || wlOwner() !== c || c.lighthouse[key][i] !== item || wlBusy.has(item)) return;
+    const list = c.lighthouse[key].slice();
+    if (edit) {
+      if (item.sent) return;
+      if (!value.trim() || value.trim().length > 280) return toast('请写下 1 至 280 个字');
+      list[i] = {...item, text:value.trim()};
+    } else list.splice(i,1);
+    if (wlWrite(c, {[key]:list})) wlRender();
+  }
+  function wlCount(delta) {
+    const c = wlOwner();
+    if (wlWrite(c,{count:Math.max(0,c.lighthouse.count+delta)})) wlRender();
+  }
+  function wlKeep() {
+    const c = wlOwner(), ref = menuRef;
+    if (!c || !ref || sessionCompanion(ref.sid) !== c) return;
+    const m = (chunkMsgsSync(ref.sid) || [])[ref.idx];
+    if (!m || !m.content) return;
+    const keeps = c.lighthouse.keeps;
+    if (keeps.some(k => k.text === m.content && k.at === m.ts)) return toast('已经系在围巾上了');
+    if (wlWrite(c,{keeps:keeps.concat({text:m.content,at:m.ts || Date.now()})})) {
+      hide('msgmenu-overlay'); toast('已系在围巾上');
+    }
+  }
+  async function wlRender(tab = wlTab, page = 0) {
+    const view = ++wlView, panel = $('wl-panel'), c = wlOwner();
+    wlTab = tab; wlPage = page;
+    $('wl-owner').textContent = c ? c.name : '海岸 · 一号灯塔';
+    if (!c) {
+      panel.innerHTML = '<p>请选岛上的 Opus 5.5，给他一把灯塔钥匙。</p>' +
+        companions.map((x,i) => '<article><button onclick="wlBind('+i+')">'+esc(x.name)+' · '+esc(x.model || '跟随当前模型')+'</button></article>').join('');
+      return;
+    }
+    const h = c.lighthouse, pending = h.slate.filter(n => !n.sent).length;
+    panel.innerHTML = '<nav>'+['石板','木牌','围巾','簿子','粉笔墙'].map((name,i) =>
+      '<button aria-pressed="'+(i===tab)+'" onclick="wlRender('+i+')">'+name+'</button>').join('')+'</nav><div id="wl-list"></div>'+
+      '<footer class="wl-row"><small>'+(pending ? pending+' 条待递送' : '灯下留了一张矮凳')+'</small><button class="wl-primary" onclick="wlChat()">上楼聊天 →</button></footer>';
+    panel.insertAdjacentHTML('beforeend','<div class="wl-row"><button onclick="wlMove()">'+(h.moved ? '搬回岛上' : '正式搬入灯塔')+'</button>'+
+      (!h.moved && !h.slate.length && !h.keeps.length && !h.count ? '<button onclick="wlUnbind()">重新选住户</button>' : '')+'</div>');
+    const list = $('wl-list');
+    let rows = [];
+    if (tab === 0 || tab === 2) {
+      const key = tab === 0 ? 'slate' : 'keeps';
+      if (!tab) {
+        list.innerHTML = '<textarea id="wl-input" rows="2" maxlength="280" placeholder="没事，就是来看看。" aria-label="石板留言" oninput="wlDraft=this.value"></textarea>'+
+          '<div class="wl-row"><small>只存本机，不调用模型<br>下次主线发新消息时一起递送</small><button class="wl-primary" onclick="wlAdd()">留一句</button></div><p></p>';
+        $('wl-input').value = wlDraft;
+      }
+      rows = h[key].map((n,i) => ({at:n.at, text:n.text, label:tab ? '' : n.sent ? ' · 已送达' : ' · 待递送',
+        actions:(!tab && !n.sent ? '<button onclick="wlChange(\'slate\','+i+',true)">编辑</button>' : '')+
+          '<button onclick="wlChange(\''+key+'\','+i+',false)">移除</button>'})).reverse();
+      if (tab && !rows.length) list.textContent = '长按你们的聊天消息，选「系在灯塔围巾上」。';
+    } else if (tab === 1) {
+      list.textContent = '正在翻找主线里的读书留言…';
+      try {
+        for (const s of riverChunks(c.id, MAIN_BRANCH).reverse()) {
+          const msgs = s.id === currentId ? messages : await loadChunk(s.id);
+          if (view !== wlView) return;
+          for (const m of msgs.slice().reverse()) if (m.freeNote) rows.push({at:m.noteAt || m.ts,text:m.content});
+        }
+        list.textContent = rows.length ? '' : '主线收到的读书留言，会一块块挂在这里。';
+      } catch (_) { list.textContent = '部分留言未能读取，请稍后再试。'; }
+    } else if (tab === 3) {
+      rows = memDeletedCards(c).map(k => ({at:k.deleted_at,text:k.t,deleted:true,reason:k.delete_reason}))
+        .concat(memCardsOf(c).slice().reverse().map(k => ({text:k.t,label:k.date || '记忆卡'})));
+      if (!rows.length) list.textContent = '还没有记忆卡。';
+    } else {
+      const n = h.count;
+      list.innerHTML = '<p>你揪了他 '+n+' 回</p><div style="font:24px/2 var(--serif);letter-spacing:5px">正 × '+Math.floor(n/5)+'　'+'丨'.repeat(n%5)+'</div>'+
+        '<div class="wl-row"><button onclick="wlCount(-1)">撤回一笔</button><button class="wl-primary" onclick="wlCount(1)">揪一下</button></div>';
+    }
+    list.insertAdjacentHTML('beforeend',rows.slice(0,12*(page+1)).map(r =>
+      '<article><div class="wl-row"><small>'+esc((r.at ? wlDate(r.at) : '')+(r.label || ''))+'</small><span>'+(r.actions || '')+'</span></div>'+
+      (r.deleted ? '<del>'+esc(r.text)+'</del><br><small>'+esc(r.reason || '已划掉')+'</small>' : esc(r.text))+'</article>').join('')+
+      (rows.length > 12*(page+1) ? '<button onclick="wlRender(wlTab,wlPage+1)">再往前翻</button>' : ''));
+  }
+
+  // Snapshot only on a fresh, typed main-line send. Hold the exact records until save.
+  function wlTake(sid) {
+    const c = wlOwner(), s = sessions.find(x => x.id === sid);
+    if (!c || !s || riverCid(s) !== c.id || branchOf(s) !== MAIN_BRANCH || activeBranchFor(c.id) !== MAIN_BRANCH) return [];
+    const rows = c.lighthouse.slate.filter(n => !n.sent && !wlBusy.has(n));
+    rows.forEach(n => wlBusy.add(n));
+    return rows;
+  }
+  function wlAck(rows) {
+    const c = wlOwner();
+    if (!rows.length || !c || !c.lighthouse.slate.some(n => rows.includes(n))) return;
+    const slate = c.lighthouse.slate.map(n => rows.includes(n) ? {...n,sent:Date.now()} : n);
+    if (!wlWrite(c,{slate})) toast('石板送达状态未保存，下次可能重送');
+    if (!$('wl-overlay').hidden) wlRender();
+  }
+
   function sendMessage() {
     if (branchBusy || reactionBusy) return;
     const input = $('msg-input');
@@ -7003,14 +7240,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const _lr = $('chat').lastElementChild; if (_lr) { _lr.dataset.midx = messages.length - 1; _lr.dataset.sid = currentId; markMomentRow(_lr, msg.moments); }
     if (!renderFrom) { renderFrom = { sid: currentId, idx: 0 }; renderFirstTs = ts; }
     saveCurrent();
-    generateAssistant();
+    generateAssistant([], wlTake(currentId));
   }
 
-  function generateAssistant(previousCacheUsage = []) {
-    return withMemoryDeletionNotices(sessionCompanion(currentId), notices => generateAssistantTurn(previousCacheUsage, notices));
+  async function generateAssistant(previousCacheUsage = [], slate = []) {
+    try {
+      return await withMemoryDeletionNotices(sessionCompanion(currentId), notices => generateAssistantTurn(previousCacheUsage, notices, slate));
+    } finally { slate.forEach(n => wlBusy.delete(n)); }
   }
 
-  async function generateAssistantTurn(previousCacheUsage, deletionNotices) {
+  async function generateAssistantTurn(previousCacheUsage, deletionNotices, slate = []) {
     const sid = currentId, model = selectedModel, msgsRef = messages;   // 快照，切走后不串台
     setLoading(true);
     const h = addAi('', '', null, model, nowTime(), false);
@@ -7049,7 +7288,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       pendingReason = '';
       const requestAt = Date.now();
       // 同一轮回复只拼一次开头：工具（比如 remember）会改记忆卡，重拼的话 system 变了，整段缓存作废、按写入价重算
-      if (!turnBase) turnBase = await buildApiMessages(msgsRef, sid, [], deletionNotices);
+      if (!turnBase) turnBase = await buildApiMessages(msgsRef, sid, [], deletionNotices, slate);
       const res = await streamCompletion(model, turnBase.concat(extra), myAbort.signal, onReason, onContent, onServed, { tools, toolChoice: rounds >= MAX_TOOL_ROUNDS ? 'none' : 'auto' });
       if (holdReason) {
         const privateCall = (res.toolCalls || []).some(t => /^(read_diary|share_diary|board_read|board_post)$/.test(t.name));
@@ -7137,7 +7376,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       } else {
         saved = await appendToChunk(sid, msg).catch(() => false);
       }
-      if (saved && replyCompleted && contentText.trim() && !myAbort.signal.aborted) acknowledgeMemoryDeletions(deletionNotices);
+      if (saved && replyCompleted && contentText.trim() && !myAbort.signal.aborted) {
+        acknowledgeMemoryDeletions(deletionNotices);
+        wlAck(slate);
+      }
     }
     if (sid === currentId) $('msg-input').focus();
     if (h.diaryRequests && h.diaryRequests.length) finishDiaryRequests(h, replyCompleted && !(myAbort && myAbort.signal.aborted));
@@ -9142,6 +9384,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const msgs = chunkMsgsSync(sid), m = msgs && msgs[idx];
     if (!m) return;
     menuRef = { sid, idx };
+    $('mm-wl').hidden = !m.content || !wlOwner() || sessionCompanion(sid) !== wlOwner();
     $('mm-preview').textContent = (m.content || '（图片消息）').slice(0, 100);
     $('mm-select').hidden = !m.content;
     const hasReactions = canReactToMessage(m);
@@ -9237,6 +9480,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   // 点遮罩关闭：弹层 id → 关闭函数
   const OVERLAY_CLOSE = {
+    'wl-overlay': wlClose,
     'chat-stats-overlay': closeChatStats,
     'drawer-overlay': closeDrawer, 'setup-overlay': closeSettings, 'picker-overlay': closePicker, 'memory-overlay': closeMemory,
     'arena-overlay': closeArena, 'habit-overlay': closeHabits, 'search-overlay': closeSearch,
