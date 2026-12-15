@@ -941,7 +941,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <linearGradient id="wl-air" x2="0" y2="1"><stop stop-color="#294963"/><stop offset=".65" stop-color="#95b3bc"/><stop offset=".83" stop-color="#f5d2ab"/><stop offset="1" stop-color="#759fab"/></linearGradient>
           <radialGradient id="wl-light"><stop stop-color="#fff6b5"/><stop offset="1" stop-color="#ffc56c" stop-opacity="0"/></radialGradient>
           <linearGradient id="wl-lens"><stop stop-color="#fff2b8" stop-opacity="0"/><stop offset="1" stop-color="#fff3b5" stop-opacity=".72"/></linearGradient>
-          <radialGradient id="wl-fluff" cx=".35" cy=".18" r=".84"><stop stop-color="#edf4f4"/><stop offset=".7" stop-color="#acc6d5"/><stop offset="1" stop-color="#7894ac"/></radialGradient>
+          <radialGradient id="wl-fluff" cx=".29" cy=".22" r=".8">
+            <stop stop-color="#e4ecf4"/><stop offset=".62" stop-color="#b8cddc"/><stop offset="1" stop-color="#879eb3"/>
+          </radialGradient>
           <filter id="wl-paper"><feTurbulence baseFrequency=".53" numOctaves="3" stitchTiles="stitch"/></filter>
         </defs>
         <path fill="url(#wl-air)" d="M0 0H400V216H0z"/>
@@ -981,10 +983,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path fill="#ffdc94" d="M296 139v-22a9 9 0 0 1 18 0v22z"/>
         <path stroke="#465666" stroke-width="1.6" d="M305 107v15m-10-5h20"/>
         <path fill="#34485b" d="M289 138h32l-2 4h-28z"/>
-        <g transform="translate(305 130)">
-          <path fill="url(#wl-fluff)" stroke="#7790a6" stroke-width=".7" d="M-10 6q-4-2-2-5l-2-1 3-2q0-5 4-5l-1-3 4 2q2-3 6-2l4-2-1 3q5 0 6 6l3 1-2 2q3 4-2 6-8 4-20 0z"/>
-          <path fill="none" stroke="#edf5f8" stroke-linecap="round" d="M-10-3l-2-2m4 4-1-3m3-1 1-2m3 1 2-2m7 5 2-2m1 6 3 1M-8 5l-3 1"/>
-          <g fill="#34485b"><circle cx="-5" cy="1" r="1.1"/><circle cx="2" cy=".8" r="1.1"/></g>
+        <!-- Fog: two fans of short strands meeting at the centre tie. -->
+        <g id="wl-pompom" transform="translate(305 127)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cy="11" rx="10" ry="1.4" fill="#233745" opacity=".48"/>
+          <path stroke="#d9e7f2" stroke-width="1.1" d="M-.9-9Q-2-14 0-18Q2-15 .7-9"/>
+          <circle r="11.4" fill="url(#wl-fluff)"/>
+          <path id="wl-yarn" stroke="#adc4d6" stroke-width="1.7" d="M1-9l.3-3M3-8l1-3.6M5-8l1.7-2.4M7-6l2.3-2.8M8-4l3-1.8M9-2l3-1M9 0l3.1-.5M9 2l3 .4M8 4l3 1.2M7 6l2.7 1.8M5 7l2.3 2.8M3 8l1.5 2.9M1 8l.3 3"/>
+          <use href="#wl-yarn" transform="scale(-1 1) rotate(6)"/>
+          <path stroke="#8099af" stroke-width="1.5" d="M-.3-8Q1-4-.5-1T.2 9"/>
+          <path stroke="#91acc1" stroke-width="1.25" d="M-3-4l-3-1M-5-2l-5 .3M-2 1l-5 2M-4 4l-3 4M-2 6l-1 4M2-5l3-3M3-2l5-2M2 1l8-1M4 3l5 2M2 5l3 4"/>
+          <path stroke="#e3edf5" stroke-width="1.35" d="M-1-8l-1-3M-3-6l-3-4M-6-6l-3-1M-2-3l-4-1M-8-3l-3 .5M-3-1l-4 1M-8 1l-3 2M-2 3l-4 3M-2 6l-2 4M1-7l2-4M2-3l4-4M6-4l4-2M1 0l4-2M6 1l4 .3M2 3l4 2M1 6l1 3"/>
         </g>
         <path fill="white" filter="url(#wl-paper)" opacity=".13" d="M0 0h400v216H0z"/>
       </svg>
@@ -1188,7 +1196,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-15 · 灯塔短围巾与雾 · 逐笔粉笔墙</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-15 · 灯塔窗台的毛线球 · 逐笔粉笔墙</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
