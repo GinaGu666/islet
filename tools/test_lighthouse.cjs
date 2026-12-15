@@ -15,11 +15,12 @@ const path = require('node:path');
     await p.addInitScript(()=>{
       if(localStorage.or_key) return;
       localStorage.or_key='mock';
-      localStorage.islet_companions=JSON.stringify([{id:'a',name:'岛上',model:'anthropic/claude-opus-5.5'},{id:'b',name:'守灯人',model:'anthropic/claude-opus-5.5',cards:[{id:'test',t:'旧卡',deleted_at:1,notified:true,delete_reason:'记错了'}]}]);
+      localStorage.islet_companions=JSON.stringify([{id:'a',name:'岛上',notes:[{from:'守灯人',text:'旧版待送纸条'}],model:'anthropic/claude-opus-5.5'},{id:'b',name:'守灯人',model:'anthropic/claude-opus-5.5',cards:[{id:'test',t:'旧卡',deleted_at:1,notified:true,delete_reason:'记错了'}]}]);
     });
     await p.goto('https://test.invalid/');
     await p.waitForFunction(()=>!!currentId);
     await p.evaluate(()=>openDrawer());
+    assert.equal(await p.locator('#mm-note, [title="有纸条"]').count(),0);
     await p.click('#wl-open');
     await p.click('#wl-panel article:nth-of-type(2) button');
     await p.click('#dlg-btns button:first-child');
@@ -66,7 +67,7 @@ const path = require('node:path');
     });
     await p.evaluate(()=>say());
     const last=()=>p.evaluate(()=>JSON.stringify(calls.at(-1)));
-    assert.doesNotMatch(await last(),/海风有点冷/);
+    assert.doesNotMatch(await last(),/海风有点冷|旧版待送纸条|刚收到的纸条/);
     await p.evaluate(()=>switchCompanion('b'));
     assert.equal(await p.evaluate(()=>{wlOwner().activeBranchId='other';const n=wlTake(currentId).length;delete wlOwner().activeBranchId;return n;}),0);
     await p.evaluate(async ()=>{
