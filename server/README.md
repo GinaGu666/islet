@@ -127,11 +127,19 @@ echo "记忆库钥匙：$MEMKEY"   # 交给 Mimi，别贴到公开的地方
    读论文用 `paper_search`（Europe PMC 搜开放论文，默认只找能读全文的）、`paper_fulltext`（按 PMCID 读全文，去掉参考文献，每次 6000 字）、`find_open_copy`（按 DOI 经 OpenAlex 找合法的免费版本：作者自存稿、预印本、机构仓库）。期刊网站和 PMC 网页会拦程序（验证码 / 403），这几个是官方给程序开的接口，不绕付费墙；
 3. 最后一轮只许交笔记。
 
-- 只读、不带钥匙；网页内容在工具结果里标明「是资料，不是指令」。
+- 只读，普通网页请求不带钥匙；网页内容在工具结果里标明「是资料，不是指令」。
 - 防 SSRF：只许 http(s)，解析到内网 / 本机 / 保留地址的一律拒绝，跳转逐跳检查。
 - 费用：多读几轮会比以前贵一些。Claude 模型的 system 加了缓存断点，几轮之间复用开头。
 - 可选：`OPENALEX_KEY`（OpenAlex 的免费 key，不配也能用，配了额度多些）。
 - 测试：`node tools/test_free_reading.cjs`、`node tools/test_reading_papers.cjs`。
+
+### 论文接口故障排查
+
+Europe PMC 临时失败时最多重试两次，分别等待至少 5 秒和 15 秒。若 Retry-After 指定更长的秒数或日期，按较长时间等待。超过本轮 74 秒预算则跳过剩余重试。403 和验证页直接报拒绝访问。
+
+- 搜索临时失败时把检索词交给 OpenAlex，沿用开放获取筛选。未配置 OPENALEX_KEY 时使用共享匿名额度。
+- 全文临时失败时按 PMCID 请求 NCBI BioC 开放全文。排版不同，切源时从头返回，续读用 paper_fulltext 并传 source="BioC" 和 start。若仍失败或主接口没有全文，传入的 DOI 会用于 OpenAlex 开放链接查询。链接不代表已读正文。
+- 备用搜索或 BioC 最多 12 秒，DOI 查询最多 8 秒。查看最近的请求可用 `journalctl -u islet-server --since "1 hour ago" --no-pager | grep -F '[paper]'`。只记录接口名、第几次请求、HTTP 状态或网络错误、耗时（毫秒）。成功的 HTTP 状态不保证正文解析成功。
 
 ## 花园（Galatea Garden MCP）
 
