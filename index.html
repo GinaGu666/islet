@@ -826,6 +826,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #wl-panel .wl-primary { background:var(--accent); color:var(--on-accent); padding:8px 16px; border-radius:22px; }
   #wl-panel footer { border-top:1px solid var(--line); margin-top:14px; padding-top:10px; }
   #wl-panel p { margin:14px 0; }
+  .wl-chalk { display:flex; flex-wrap:wrap; gap:7px; padding:16px; margin-bottom:6px; min-height:74px; align-content:flex-start; border-radius:8px; background:radial-gradient(ellipse at 20% 10%,#45615e,#283f43); box-shadow:inset 0 1px 8px #132b32; }
+  .wl-chalk svg { width:40px; height:42px; overflow:visible; }
+  .wl-chalk svg:nth-child(3n+1) { transform:rotate(-4deg); }
+  .wl-chalk svg:nth-child(3n+2) { transform:translateY(2px) rotate(3deg); }
+  .wl-chalk path { fill:none; stroke:#fff9df; stroke-linecap:round; stroke-width:3.3; opacity:.88; }
+  .wl-chalk .wl-new { stroke-dasharray:1; animation:wl-draw .32s ease-out; }
+  @keyframes wl-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
   #wl-glow { opacity:.55; }
   #wl-glow.flash { animation:wl-flash 1.6s ease; }
   @keyframes wl-flash { 20% { opacity:1; filter:brightness(1.35); } }
@@ -934,6 +941,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <linearGradient id="wl-air" x2="0" y2="1"><stop stop-color="#294963"/><stop offset=".65" stop-color="#95b3bc"/><stop offset=".83" stop-color="#f5d2ab"/><stop offset="1" stop-color="#759fab"/></linearGradient>
           <radialGradient id="wl-light"><stop stop-color="#fff6b5"/><stop offset="1" stop-color="#ffc56c" stop-opacity="0"/></radialGradient>
           <linearGradient id="wl-lens"><stop stop-color="#fff2b8" stop-opacity="0"/><stop offset="1" stop-color="#fff3b5" stop-opacity=".72"/></linearGradient>
+          <radialGradient id="wl-fluff" cx=".35" cy=".18" r=".84"><stop stop-color="#edf4f4"/><stop offset=".7" stop-color="#acc6d5"/><stop offset="1" stop-color="#7894ac"/></radialGradient>
           <filter id="wl-paper"><feTurbulence baseFrequency=".53" numOctaves="3" stitchTiles="stitch"/></filter>
         </defs>
         <path fill="url(#wl-air)" d="M0 0H400V216H0z"/>
@@ -957,6 +965,27 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <path fill="#698076" d="M184 202l52-26 30-4 23-12 25 4 31 2 32-12 23 7v12l-35-4-37 12-47-7-34 14z"/>
         <path fill="#cbb89c" d="M304 163q-9 8 4 12t-31 16l-37 25h24l25-20q51-15 27-23l-5-10z"/>
         <g id="wl-glow"><path fill="url(#wl-lens)" d="M307 70L45 99v59l262-81z"/><circle cx="307" cy="73" r="43" fill="url(#wl-light)"/></g>
+        <!-- A short, knotted scarf on the lantern rail. -->
+        <g stroke-linejoin="round" stroke-linecap="round">
+          <path fill="#903a35" d="M322 79q6 1 7 7l4 8-6 2-3-9-5-5z"/>
+          <path fill="#cc5240" stroke="#803a34" stroke-width=".7" d="M319 78q7-6 14-2t15-4l3 6q-7 9-17 5t-13 2z"/>
+          <path stroke="#ffe0a3" fill="none" stroke-width="1.6" d="M343 76l3 6m-6-5 2 6m-16 8 5-2"/>
+          <path stroke="#973c33" fill="none" stroke-width="1.25" d="M348 73l3-3m-1 5 4-3m-3 5 4-2m-27 20 1 3m1-4 2 3m0-4 2 3"/>
+          <path fill="#df674d" stroke="#893f32" d="M318 77q6-4 8 1l-2 6-5-1z"/>
+        </g>
+        <!-- A tiny stool beside the door, and Fog on the projecting windowsill. -->
+        <g stroke="#533e35" stroke-width="2" stroke-linecap="round">
+          <path d="M289 161l-2 6m10-6 1 6m-9-3h8"/><ellipse cx="293" cy="160" rx="6.5" ry="1.8" fill="#d99b62" stroke-width="1"/>
+        </g>
+        <path fill="#334d60" d="M294 141v-25a11 10 0 0 1 22 0v25z"/>
+        <path fill="#ffdc94" d="M296 139v-22a9 9 0 0 1 18 0v22z"/>
+        <path stroke="#465666" stroke-width="1.6" d="M305 107v15m-10-5h20"/>
+        <path fill="#34485b" d="M289 138h32l-2 4h-28z"/>
+        <g transform="translate(305 130)">
+          <path fill="url(#wl-fluff)" stroke="#7790a6" stroke-width=".7" d="M-10 6q-4-2-2-5l-2-1 3-2q0-5 4-5l-1-3 4 2q2-3 6-2l4-2-1 3q5 0 6 6l3 1-2 2q3 4-2 6-8 4-20 0z"/>
+          <path fill="none" stroke="#edf5f8" stroke-linecap="round" d="M-10-3l-2-2m4 4-1-3m3-1 1-2m3 1 2-2m7 5 2-2m1 6 3 1M-8 5l-3 1"/>
+          <g fill="#34485b"><circle cx="-5" cy="1" r="1.1"/><circle cx="2" cy=".8" r="1.1"/></g>
+        </g>
         <path fill="white" filter="url(#wl-paper)" opacity=".13" d="M0 0h400v216H0z"/>
       </svg>
       <div class="wl-title"><small>W O N D E R L A N D</small><div>灯塔</div><span id="wl-owner"></span></div>
@@ -1159,7 +1188,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-15 · Wonderland 灯塔 · 移除跨角色传纸条</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-15 · 灯塔短围巾与雾 · 逐笔粉笔墙</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -7099,9 +7128,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     } else list.splice(i,1);
     if (wlWrite(c, {[key]:list})) wlRender();
   }
+  // Five strokes in writing order. Keep the original count as the only stored value.
+  const wlStrokes = ['M6 7Q19 7 34 5','M21 6Q20 19 21 34','M21 19L33 18','M10 18Q11 25 10 35','M3 36Q20 34 38 34'];
+  function wlWall(n, page) {
+    const end = Math.ceil(n/5) - page*30, start = Math.max(0,end-30);
+    let art = '<div class="wl-chalk" aria-hidden="true">';
+    for (let i=start; i<end; i++) {
+      const strokes = wlStrokes.slice(0, n-i*5);
+      art += '<svg viewBox="0 0 42 42">'+strokes.map(d=>'<path pathLength="1" d="'+d+'"/>').join('')+'</svg>';
+    }
+    return art+'</div><div class="wl-row">'+
+      (start ? '<button onclick="wlRender(4,wlPage+1)">往前看</button>' : '')+
+      (page ? '<button onclick="wlRender(4,wlPage-1)">往后看</button>' : '')+'</div>';
+  }
   function wlCount(delta) {
     const c = wlOwner();
-    if (wlWrite(c,{count:Math.max(0,c.lighthouse.count+delta)})) wlRender();
+    if (!wlWrite(c,{count:Math.max(0,c.lighthouse.count+delta)})) return;
+    wlRender(4);
+    const stroke = document.querySelector('.wl-chalk svg:last-child path:last-child');
+    if (stroke && delta > 0) stroke.classList.add('wl-new');
   }
   function wlKeep() {
     const c = wlOwner(), ref = menuRef;
@@ -7158,7 +7203,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       if (!rows.length) list.textContent = '还没有记忆卡。';
     } else {
       const n = h.count;
-      list.innerHTML = '<p>你揪了他 '+n+' 回</p><div style="font:24px/2 var(--serif);letter-spacing:5px">正 × '+Math.floor(n/5)+'　'+'丨'.repeat(n%5)+'</div>'+
+      list.innerHTML = '<p>你揪了他 '+n+' 回</p>'+wlWall(n,page)+
         '<div class="wl-row"><button onclick="wlCount(-1)">撤回一笔</button><button class="wl-primary" onclick="wlCount(1)">揪一下</button></div>';
     }
     list.insertAdjacentHTML('beforeend',rows.slice(0,12*(page+1)).map(r =>
