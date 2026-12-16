@@ -18,6 +18,7 @@ const { chromium } = require('playwright');
           })
         : r.abort(),
     );
+    await require('./islet-assets.cjs')(page, 'https://islet.test/');
     await page.goto('https://islet.test/', { waitUntil: 'domcontentloaded' });
     const result = await page.evaluate(async () => {
       const chart = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
