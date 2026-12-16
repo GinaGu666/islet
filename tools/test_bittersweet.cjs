@@ -39,7 +39,7 @@ const path = require('node:path');
       localStorage.islet_memsrv_key='test';
       wlOpen();
     });
-    const hill = p.locator('#wl-places button').last();
+    const hill = p.getByRole('button',{name:'苦甜',exact:true});
     await hill.click();
     assert.equal(await p.locator('#wl-panel article').count(),1);
     await p.click('#wl-panel article button');
