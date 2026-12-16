@@ -11,6 +11,7 @@ const path = require('node:path');
     const errors=[]; page.on('pageerror', e=>errors.push(e.message));
     await page.route('**/*', r=>r.abort());
     await page.route('https://islet.test/**', r=>r.fulfill({contentType:'text/html',body:fs.readFileSync(path.join(__dirname,'../index.html'),'utf8')}));
+    await require('./islet-assets.cjs')(page, 'https://islet.test/');
     await page.goto('https://islet.test/',{waitUntil:'domcontentloaded'});
     await page.evaluate(() => {
       loadCompanions(); loadSessions(); selectedModel='test/model'; apiKey='test';

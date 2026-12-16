@@ -29,6 +29,7 @@ const path = require('node:path');
       localStorage.islet_companions=JSON.stringify([{id:'a',name:'守灯人',lighthouse:{slate:[],keeps:[],count:0}},
         {id:'b',name:'读书人',model:'anthropic/claude-opus-4.6',memSync:true}]);
     });
+    await require('./islet-assets.cjs')(p, 'https://test.invalid/');
     await p.goto('https://test.invalid/');
     await p.waitForFunction(()=>!!currentId);
     await p.evaluate(()=>{

@@ -17,6 +17,7 @@ const path = require('node:path');
       localStorage.or_key='mock';
       localStorage.islet_companions=JSON.stringify([{id:'a',name:'岛上'},{id:'b',name:'Sol',model:'openai/gpt-5.6'}]);
     });
+    await require('./islet-assets.cjs')(p, 'https://test.invalid/');
     await p.goto('https://test.invalid/');
     await p.waitForFunction(()=>!!currentId);
     await p.evaluate(()=>{
