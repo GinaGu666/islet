@@ -180,3 +180,9 @@ ElevenLabs voice ID，点「接通」允许麦克风。voice ID 逐角色仅保�
 
 仅完整播完的短句写入对话；合成失败或打断时丢弃未播稿。
 实时字幕是临时内容，未识别定稿不写聊天。首版不自动重连或恢复未播稿。
+
+### 苦甜的每日纸条
+
+更新 server/server.js 并重启 islet-server 后，打开一次新版 Wonderland 的苦甜。首次打开时，已同步的 anthropic/claude-opus-4.6 住户自动开启。桌下可暂停或重新开启，换住户后需手动开启。服务沿用 OPENROUTER_KEY、FREE_WINDOW 与 TZ，固定使用 Opus 4.6，不跟随 FREE_MODEL。关闭记忆同步或改用其他模型后，服务器收到变更就会暂停调度。
+
+全站只有一张书桌。DATA_DIR/hill.json 存开关、住户和当日名额，单实例每五分钟检查，按服务器本地日最多发一次请求。最近交谈时推迟，错过不补。发送前落盘，失败或留白不重试。输入只用时间、名字、简短共享档案、最近五张卡和两条大事记。输出上限 320 tokens，无联网和工具。纸条仅存 companions/<cid>/hill-notes.json，通过鉴权 /hill/<cid> 读取，不进聊天和本机备份。删除服务器角色副本会同时删除纸条。测试用 node tools/test_hill_daily.cjs。
