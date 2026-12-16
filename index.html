@@ -1195,7 +1195,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-16 · Wonderland 苦甜 · 桌上纸条</div>
+      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-16 · 苦甜 · 每日纸条</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
     </div>
@@ -3935,6 +3935,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     if (companions.length <= 1) { toast('至少保留一个角色'); return; }
     const c = companions.find(x => x.id === id);
     if (!(await uiConfirm('删除角色「' + (c ? c.name : '') + '」？', { sub: 'TA 的人设、记忆、私密日记和所有对话都会一并删除，不可恢复。', ok: '删除', danger: true }))) return;
+    if (c?.bittersweet && !await hillStop(c)) return;
     if (c) diaryDeleted.add(c);
     stopDiaryJobs(id);
     try { await deleteCompanionDiaries(id); }
@@ -5568,7 +5569,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const c = editingCompanion(); if (!c) return;
     if (on && !memSrvReady()) { $('memsync-toggle').checked = false; toast('先在设置里填好记忆库服务器地址和门禁钥匙'); return; }
     let deleted = false;
-    if (!on && c.memSync === true && memSrvReady() && await uiConfirm('同时删除服务器上「' + c.name + '」的记忆副本和读书笔记吗？', { sub: '不删也行：以后不再同步，也不再读书，服务器上留着原样。', ok: '一起删除', cancel: '只关闭' })) {
+    if (!on && c.memSync === true && memSrvReady() && await uiConfirm('同时删除服务器上「' + c.name + '」的记忆副本、读书笔记和桌上纸条吗？', { sub: '不删也行：以后不再同步，也不再读书，服务器上留着原样。', ok: '一起删除', cancel: '只关闭' })) {
       try { await memFetch('/memory/' + encodeURIComponent(c.id), { method: 'DELETE' }); deleted = true; toast('服务器上的副本已删除'); }
       catch (e) { toast('服务器上的副本没删掉（' + (e.status || '连不上') + '），开关仍会关闭'); }
     }
@@ -7073,6 +7074,47 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     $('wl-home').scrollTop = 0;
     wlRender(0);
   }
+  function hillRequest(c, enabled, initial = false) {
+    return memFetch('/hill/'+encodeURIComponent(c.id), enabled === undefined ? {} : {
+      method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,initial})
+    });
+  }
+  async function hillStop(c) {
+    if (!memSrvReady()) return uiConfirm('无法联系苦甜，仍要继续吗？',{sub:'服务器上的每日纸条可能仍会计费。'});
+    try { await hillRequest(c,false); return true; }
+    catch (e) {
+      if (e.status === 404) return true;
+      toast('未能确认停止每日纸条，请联网后重试'); return false;
+    }
+  }
+  async function hillDaily(c,current,add) {
+    const box = $('hill-daily');
+    try {
+      let state = await hillRequest(c);
+      if (!current()) return;
+      if (state.initial && state.ready && c.memSync === true && companionModel(c) === 'anthropic/claude-opus-4.6') {
+        state = await hillRequest(c,true,true);
+      }
+      if (!current()) return;
+      add(state.notes);
+      const button = document.createElement('button');
+      button.textContent = state.enabled ? '暂停' : '开启';
+      button.disabled = !state.enabled && (!state.ready || !c.memSync);
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          await hillRequest(c,!state.enabled);
+          if (current()) wlRender();
+        } catch (_) { button.disabled = false; toast('设置未确认，请重新打开苦甜查看'); }
+      };
+      const label = document.createElement('small');
+      label.textContent = !state.ready || !c.memSync ? '每日纸条 · 等待 Opus 4.6 同步或服务就绪'
+        : state.enabled ? '每日一次 · 留白也会产生 API 费用' : '每日纸条已暂停 · 开启后每天最多一次 API 调用';
+      box.replaceChildren(label,button);
+    } catch (e) {
+      if (current()) box.textContent = e.status === 404 ? '每日纸条需要更新记忆库服务' : '每日纸条暂时无法读取，点「苦甜」重试';
+    }
+  }
   async function hillChange(c, action) {
     const old = c.bittersweet;
     const bind = action === 'bind', move = action === 'move';
@@ -7080,6 +7122,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     const sub = bind ? '请确认是 Opus 4.6。保留岛上入口，桌上只放他主动留下的读书留言。'
       : move && !old.moved ? '岛上列表会隐藏这位住户，以后从苦甜找他。随时可以搬回。' : '聊天和读书留言都会保留。';
     if (!await uiConfirm('让「'+c.name+'」'+title+'？',{sub,ok:'确定'})) return;
+    if (action === 'release' && !await hillStop(c)) return;
     if (!wlHill || branchBusy || !companions.includes(c) || c.lighthouse || old !== c.bittersweet ||
         (bind ? hillOwner() : hillOwner() !== c)) return;
     if (bind || move) c.bittersweet = {moved:move && !old.moved};
@@ -7105,7 +7148,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       return;
     }
     panel.innerHTML = '<div class="wl-row"><strong>桌上的纸条</strong><button class="wl-primary" onclick="wlChat()">去找他</button></div>'+
-      '<div id="hill-pages" aria-live="polite"></div><div class="wl-row"><button id="hill-move">'+
+      '<div id="hill-pages" aria-live="polite"></div><div id="hill-daily" class="wl-row"></div><div class="wl-row"><button id="hill-move">'+
       (c.bittersweet.moved ? '搬回岛上' : '搬到苦甜')+'</button>'+
       (c.bittersweet.moved ? '' : '<button id="hill-key">重选住户</button>')+'</div>';
     $('hill-move').onclick = () => hillChange(c,'move');
@@ -7127,6 +7170,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
       }
     }
     draw();
+    if (memSrvReady()) hillDaily(c,current,rows=>{
+      for (const n of rows) notes.set('hill:'+n.id,n);
+      draw();
+    });
     // A visit only reads the outbox. Only memDeliverNotes may acknowledge a saved message.
     const pending = online && readPendingNotes(c).then(rows=>{
       if (!current()) return;

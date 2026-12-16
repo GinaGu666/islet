@@ -8,10 +8,15 @@ const path = require('node:path');
     p.setDefaultTimeout(4000);
     const errors = [], posts = [];
     p.on('pageerror', e=>errors.push(e.message));
-    let offline = false;
+    let offline = false, daily = null;
     await p.route('**/*',r=>{
       const req = r.request();
       if(req.isNavigationRequest()) return r.fulfill({path:path.resolve(__dirname,'../index.html'),contentType:'text/html'});
+      if(req.url()==='https://test.invalid/hill/b') {
+        if (req.method()==='PUT') daily=req.postDataJSON().enabled;
+        return r.fulfill({json:{ready:true,initial:daily===null,enabled:!!daily,
+          notes:[{id:'today',at:1800000000000,text:'路过，想起你。'}]}});
+      }
       if(req.method()==='POST') posts.push(req.url());
       if(!offline && req.url()==='https://test.invalid/notes/b') return r.fulfill({json:{notes:[
         {id:'new',text:'海风吹过书页。<b>纸条</b>',at:2000000000000},
@@ -39,7 +44,12 @@ const path = require('node:path');
     assert.equal(await p.locator('#wl-panel article').count(),1);
     await p.click('#wl-panel article button');
     await p.click('#dlg-btns button:first-child');
-    await p.waitForSelector('.paper:nth-of-type(2)');
+    await p.waitForSelector('.paper:nth-of-type(3)');
+    assert.equal(daily,true);
+    await p.click('#hill-daily button');
+    await p.locator('#hill-daily button').getByText('开启',{exact:true}).waitFor();
+    assert.equal(daily,false);
+    await p.waitForSelector('.paper:nth-of-type(3)');
     assert.match(await p.locator('.paper').first().innerText(),/<b>纸条<\/b>/);
     assert.equal(await p.locator('.paper b').count(),0);
     assert.equal(await p.evaluate(()=>activeCompanionId),'a');
@@ -47,7 +57,7 @@ const path = require('node:path');
     offline = true;
     await hill.click();
     await p.getByText(/新纸条暂时没取到/).waitFor();
-    assert.equal(await p.locator('.paper').count(),1);
+    assert.equal(await p.locator('.paper').count(),2);
     assert.ok(!posts.some(url=>url.includes('/notes/')));
     await p.click('#hill-move');
     await p.click('#dlg-btns button:first-child');
