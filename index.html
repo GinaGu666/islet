@@ -101,12 +101,20 @@
     <option value="en">英文</option>
     <option value="en+zh">英文为主，夹中文</option>
   </select></label>
+  <label>通话方式<select class="field" id="voice-mode">
+    <option value="hold">按住说话</option>
+    <option value="speaker">免按 · 外放（点一下插话）</option>
+    <option value="headphones">免按 · 耳机（直接开口插话）</option>
+  </select></label>
+  <p class="voice-help">免按时麦克风持续开启，本机检测到声音后会向 ElevenLabs 发送录音。周围的人声也可能触发。耳机模式请佩戴耳机，避免回声误触。</p>
   <p class="voice-help">音色和识别语言只保存在本机，下次接通会自动带入。选定语言后不会再被听成别的语种。</p>
   </div>
   <p id="voice-status" role="status" aria-live="polite">准备接通</p>
   <p id="voice-caption" class="voice-caption"></p>
   <button class="voice-button voice-primary" id="voice-connect" onclick="connectVoiceCall()">接通</button>
   <div id="voice-controls" class="voice-controls" hidden>
+  <button class="voice-button voice-primary" id="voice-mute" hidden onclick="toggleVoiceMute()">静音</button>
+  <button class="voice-button" id="voice-interrupt" hidden onclick="interruptVoiceCall('已打断')">打断回答</button>
   <button class="voice-button voice-primary voice-hold" id="voice-hold" disabled style="touch-action:none;user-select:none;-webkit-user-select:none" onpointerdown="voiceHold(event)" onpointerup="voiceRelease(event)" onpointercancel="voiceRelease(event, true)" onkeydown="if(event.code==='Space'&&!event.repeat)voiceHold(event)" onkeyup="if(event.code==='Space')voiceRelease(event)">按住说话</button>
   </div>
   <div class="voice-footer"><button class="voice-button voice-end" id="voice-hangup" onclick="closeVoiceCall()">取消</button></div>
@@ -5620,6 +5628,11 @@
     $('voice-controls').hidden = !c.ready;
     $('voice-hangup').textContent = c.ready ? '挂断通话' : '取消';
     // 对方在说话时按钮也亮着：按下去就是打断并开始说。只有「正在识别」那一小段锁住。
+    $('voice-hold').hidden = !!c.auto;
+    $('voice-mute').hidden = !c.auto;
+    $('voice-mute').disabled = !!(c.closing || c.opening);
+    $('voice-mute').textContent = c.opening ? '正在打开麦克风…' : c.muted ? '解除静音' : '静音';
+    $('voice-interrupt').hidden = !c.auto || !c.answering;
     $('voice-hold').disabled = !c.ready || c.closing || (c.busy && !c.holding && !c.answering);
     $('voice-hold').textContent = c.holding ? '松开发送' : c.answering && !c.barging ? '按住插话' : '按住说话';
   }
@@ -5632,6 +5645,8 @@
     $('voice-title').textContent = '和「' + activeCompanion().name + '」通话';
     $('voice-id').value = localStorage.getItem('islet_voice_' + c.cid) || '';
     $('voice-lang').value = localStorage.getItem('islet_voice_lang_' + c.cid) || '';
+    $('voice-mode').disabled = false;
+    $('voice-mode').value = 'hold';
     $('voice-id').disabled = false; $('voice-lang').disabled = false; $('voice-connect').disabled = false;
     $('voice-caption').textContent = ''; voiceStatus(c, '准备接通'); voiceButtons(c);
     $('voice-dialog').showModal();
@@ -5672,6 +5687,10 @@
     if (!lsSet('islet_voice_' + c.cid, id)) return;
     const lang = $('voice-lang').value;
     if (!lsSet('islet_voice_lang_' + c.cid, lang)) return;
+    $('voice-mode').disabled = true;
+    c.auto = $('voice-mode').value !== 'hold';
+    c.headphones = $('voice-mode').value === 'headphones';
+    resetVoiceGate(c);
     c.voice = id; c.lang = lang; c.connecting = true; c.life = new AbortController();
     $('voice-connect').disabled = true; $('voice-id').disabled = true; $('voice-lang').disabled = true; voiceStatus(c, '正在打开麦克风…');
     try {
@@ -5679,16 +5698,19 @@
       c.audio = new (window.AudioContext || window.webkitAudioContext)(); await c.audio.resume();
       voiceAudioMode(c, 'auto');
       // 手动轮流说话无需回声消除；部分 iOS 开启语音处理会使同时播放的音频爆裂。
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: c.auto ? voiceAutoConstraints() : { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
       if (!voiceLive(c) || c.closing) { stream.getTracks().forEach(t => t.stop()); return; }
       c.mic = stream;
       const worklet = `class IsletMic extends AudioWorkletProcessor {
-        constructor(){ super(); this.buf=[]; this.pos=0; }
+        constructor(){ super(); this.buf=[]; this.pos=0; this.frame=[]; }
         process(inputs){ const a=inputs[0]&&inputs[0][0]; if(a){
           this.buf.push(...a); const step=sampleRate/16000; const out=[];
           while(this.pos+1<this.buf.length){ const i=Math.floor(this.pos), f=this.pos-i; out.push(Math.max(-1,Math.min(1,this.buf[i]*(1-f)+this.buf[i+1]*f))); this.pos+=step; }
-          const n=Math.floor(this.pos); this.buf.splice(0,n); this.pos-=n;
-          if(out.length)this.port.postMessage(out);
+          const n=Math.min(this.buf.length,Math.floor(this.pos)); this.buf.splice(0,n); this.pos-=n;
+          if(${c.auto}){
+            this.frame.push(...out);
+            while(this.frame.length>=320)this.port.postMessage(this.frame.splice(0,320));
+          } else if(out.length)this.port.postMessage(out);
         } return true; }
       } registerProcessor('islet-mic',IsletMic);`;
       const url = URL.createObjectURL(new Blob([worklet], { type: 'text/javascript' }));
@@ -5699,15 +5721,14 @@
       c.input.connect(c.node); c.node.connect(c.mute); c.mute.connect(c.audio.destination);
       c.pcm = [];
       c.node.port.onmessage = e => {
-        // 按住期间一直录；识别还没连上就先攒着，连上后补发。
-        if (!voiceLive(c) || !c.holding) return;
-        for (const n of e.data) c.pcm.push(Math.round(n * (n < 0 ? 32768 : 32767)));
-        c.heard += e.data.length;
-        if (voiceSttOpen(c)) { if (c.pcm.length >= 1600) voiceSendPcm(c, false); }
-        else if (c.pcm.length > VOICE_BACKLOG_MAX) interruptVoiceCall('识别一直没连上，请重新说');
+        // 免按按 20ms 分帧检测，手动模式沿用按住期间采集。
+        if (!voiceLive(c)) return;
+        if (c.auto) voiceAutoFrame(c, e.data);
+        else if (c.holding) voiceCollect(c, e.data);
       };
-      voiceStopMic(c); // 空闲和回答期间彻底释放采集，避免 iOS 留在听筒/通话路由
-      c.ready = true; voiceStatus(c, '已接通 · 按住说话，松开发送'); voiceButtons(c);
+      if (c.auto) watchVoiceMic(c);
+      else voiceStopMic(c);
+      c.ready = true; voiceStatus(c, '已接通 · ' + voiceIdle(c)); voiceButtons(c);
     } catch (e) { if (voiceCall === c && !c.closing) { toast('无法接通：' + e.message); await closeVoiceCall(); } }
   }
   const VOICE_BACKLOG_MAX = 16000 * 15; // 识别连上之前最多攒 15 秒
@@ -5742,9 +5763,94 @@
     if (second) q.secondary_languages = second;
     return q;
   }
+  // 免按模式只在本机检测音量，保留约 300ms 的开头。外放时屏蔽整个回答和尾音。
+  function resetVoiceGate(c, guard = 0) {
+    c.gate = { pre: [], loud: 0, quiet: 0, guard, noise: .002, pending: null };
+  }
+  function voiceIdle(c) {
+    if (!c.auto) return '按住说话，松开发送';
+    return c.muted ? '麦克风已静音' : '正在听 · 停顿约 1 秒自动发送';
+  }
+  function watchVoiceMic(c) {
+    const stream = c.mic;
+    stream.getAudioTracks()[0].onended = () => {
+      if (voiceLive(c) && !c.closing && c.mic === stream) {
+        closeVoiceCall(); toast('麦克风连接中断，请重新接通');
+      }
+    };
+  }
+  async function toggleVoiceMute() {
+    const c = voiceCall;
+    if (!c || !c.auto || !c.ready || c.closing || c.opening) return;
+    resetVoiceGate(c);
+    if (!c.muted) {
+      c.muted = true;
+      if (c.holding || (c.busy && !c.answering)) interruptVoiceCall('麦克风已静音');
+      else voiceStopMic(c);
+    } else {
+      c.opening = true; voiceButtons(c);
+      try {
+        await c.audio.resume();
+        if (!voiceLive(c) || c.closing) return;
+        voiceAudioMode(c, 'auto');
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: voiceAutoConstraints() });
+        if (!voiceLive(c) || c.closing) { stream.getTracks().forEach(t => t.stop()); return; }
+        c.mic = stream; c.input = c.audio.createMediaStreamSource(stream); c.input.connect(c.node);
+        watchVoiceMic(c); c.muted = false;
+      } catch (_) { if (voiceLive(c)) { voiceStopMic(c); toast('麦克风未打开，请重试'); } }
+      finally { c.opening = false; }
+    }
+    if (!c.closing) { voiceButtons(c); voiceStatus(c, c.answering && !c.muted ? '正在回答…' : voiceIdle(c)); }
+  }
+  function voiceAutoConstraints() {
+    return { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
+  }
+  function voiceAutoFrame(c, frame) {
+    if (!c.ready || c.muted || c.closing || !c.mic) return;
+    const g = c.gate;
+    if (g.pending) {
+      if (g.pending.length < VOICE_BACKLOG_MAX) g.pending.push(...frame);
+      else { resetVoiceGate(c); voiceStatus(c, '上一轮还未结束，请稍后再说'); }
+      return;
+    }
+    if (c.busy && !c.holding && !(c.answering && c.headphones)) return;
+    if (g.guard > 0) { g.guard -= frame.length; return; }
+    let sum = 0;
+    for (const v of frame) sum += v * v;
+    const rms = Math.sqrt(sum / frame.length);
+    const threshold = Math.max(c.answering ? .025 : .012, g.noise * 3);
+    if (c.holding) {
+      voiceCollect(c, frame);
+      if (!c.holding) return;
+      g.quiet = rms < threshold * .65 ? g.quiet + frame.length : 0;
+      if (g.quiet >= 16000 || c.heard >= 16000 * 80) voiceFinishRecording(c);
+      return;
+    }
+    g.pre.push(frame);
+    if (g.pre.length > 15) g.pre.shift();
+    if (rms < threshold) g.noise = .97 * g.noise + .03 * rms;
+    g.loud = rms >= threshold ? g.loud + frame.length : Math.max(0, g.loud - frame.length * 2);
+    if (g.loud < (c.answering ? 3200 : 1600)) return;
+    const start = g.pre.flat();
+    if (!c.answering) { voiceStartRecording(c, start); return; }
+    // 保留插话的开头，等旧回答保存完才开始识别下一轮。
+    interruptVoiceCall('已打断 · 正在听');
+    const next = c.gate;
+    next.pending = start;
+    const resume = () => {
+      if (voiceLive(c) && !c.closing && !c.muted && c.gate === next && !c.busy) voiceStartRecording(c, start);
+    };
+    c.task.then(resume, resume);
+  }
+  function voiceCollect(c, samples) {
+    for (const n of samples) c.pcm.push(Math.round(n * (n < 0 ? 32768 : 32767)));
+    c.heard += samples.length;
+    if (voiceSttOpen(c)) { if (c.pcm.length >= 1600) voiceSendPcm(c, false); }
+    else if (c.pcm.length > VOICE_BACKLOG_MAX) interruptVoiceCall('识别一直没连上，请重新说');
+  }
   async function voiceHold(e) {
     e.preventDefault(); const c = voiceCall;
-    if (!c || !c.ready || c.holding || c.closing || c.barging) return;
+    if (!c || c.auto || !c.ready || c.holding || c.closing || c.barging) return;
     if (e.pointerId != null) e.currentTarget.setPointerCapture(e.pointerId);
     if (c.busy) {
       // 对方还在说：按下就是打断。等这一轮把已播的句子存好，手还按着就接着录。
@@ -5756,15 +5862,19 @@
       if (!voiceLive(c) || c.closing || c.busy) { voiceButtons(c); return; }
       if (!wanted) { voiceStatus(c, '已打断 · 可以继续说话'); voiceButtons(c); return; }
     }
+    return voiceStartRecording(c);
+  }
+  async function voiceStartRecording(c, start) {
     c.holding = true; c.busy = true; c.recordCancel = false; c.sttReady = false; voiceButtons(c);
     const turn = ++c.turn; c.pcm = []; c.heard = 0; c.transcript = ''; $('voice-caption').textContent = '';
     const mine = () => voiceLive(c) && c.turn === turn && !c.closing;
-    voiceStatus(c, '正在打开麦克风…');
+    if (c.auto) { resetVoiceGate(c); voiceCollect(c, start); }
+    voiceStatus(c, c.auto ? '正在听你说 · 停顿后自动发送' : '正在打开麦克风…');
     voiceRecordTimer(c, turn, 90000, '识别超时，请重新说');
     try {
       const [token, mic] = await Promise.all([
         voiceToken(c, 'realtime_scribe'),
-        voiceOpenMic(c, turn).then(ok => { if (ok && mine() && c.holding) voiceStatus(c, '正在听 · 松开发送'); return ok; })
+        c.auto ? true : voiceOpenMic(c, turn).then(ok => { if (ok && mine() && c.holding) voiceStatus(c, '正在听 · 松开发送'); return ok; })
       ]);
       if (!mic || !mine()) return;
       const ws = c.stt = new WebSocket('wss://api.elevenlabs.io/v1/speech-to-text/realtime?' + new URLSearchParams({ token, ...voiceSttParams(c) }));
@@ -5791,12 +5901,18 @@
   }
   function voiceRelease(e, cancel = false) {
     e.preventDefault(); const c = voiceCall; if (!c) return;
+    if (c.auto) return;
     if (c.barging) { c.holdWanted = false; return; } // 还没轮到录音就松手了：只算打断
+    voiceFinishRecording(c, cancel);
+  }
+  function voiceFinishRecording(c, cancel = false) {
     if (!c.holding) return;
     c.holding = false;
     if (cancel) { interruptVoiceCall('已取消这次录音'); return; }
     if (!c.mic || c.heard < VOICE_MIN_SAMPLES) { interruptVoiceCall('按住稍久一点再说话'); return; }
-    voiceStopMic(c); voiceButtons(c); voiceStatus(c, '正在识别…');
+    if (c.auto) resetVoiceGate(c);
+    else voiceStopMic(c);
+    voiceButtons(c); voiceStatus(c, '正在识别…');
     if (voiceSttOpen(c)) voiceCommit(c, c.turn);
     else voiceRecordTimer(c, c.turn, 20000, '识别连接超时，请重新按住'); // 连上后由 session_started 补发并提交
   }
@@ -5892,7 +6008,8 @@
       }
       if (synthesisError) { for (const source of c.sources) { try { source.stop(); } catch (_) {} } c.sources.clear(); }
       c.busy = false; c.answering = false; setLoading(false); voiceButtons(c);
-      if (!c.closing && !c.barging) voiceStatus(c, synthesisError ? '语音未完成，已保留播完的句子。' + synthesisError.message : interrupted ? '已打断 · 可以继续说话' : '按住说话，松开发送');
+      if (c.auto && !c.gate.pending) resetVoiceGate(c, c.headphones ? 0 : 5600);
+      if (!c.closing && !c.barging) voiceStatus(c, synthesisError ? '语音未完成，已保留播完的句子。' + synthesisError.message : c.auto ? voiceIdle(c) : interrupted ? '已打断 · 可以继续说话' : voiceIdle(c));
     }
   }
   function voicePrepare(c, text, turn) {
@@ -5979,7 +6096,8 @@
   }
   function interruptVoiceCall(label) {
     const c = voiceCall; if (!c) return;
-    voiceStopMic(c);
+    if (c.auto) resetVoiceGate(c);
+    if (!c.auto || c.closing || c.muted) voiceStopMic(c);
     ++c.turn; c.holding = false; c.sttReady = false; c.pcm = []; clearTimeout(c.recordTimer);
     if (c.abort) c.abort.abort();
     for (const source of c.sources) { try { source.stop(); } catch (_) {} } c.sources.clear();
