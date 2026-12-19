@@ -156,7 +156,9 @@ function agoText(ms) {
 function claudeProvider(model) {
   const id = String(model || '').split(':')[0].trim().toLowerCase();
   if (!/^anthropic\/(?:claude|fable)(?:[-._]|$)/.test(id)) return null;
-  return { only: [id.includes('fable') ? 'azure' : 'amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
+  // Fable 允许安全留存，遵循 OpenRouter 账户和密钥策略。
+  if (/^anthropic\/(?:claude[-._])?fable(?:[-._]|$)/.test(id)) return { only: ['azure'], allow_fallbacks: false };
+  return { only: ['amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
 }
 
 function freeTimePrompt(snap, past, presence) {

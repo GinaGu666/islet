@@ -3078,7 +3078,9 @@
   function claudeProvider(model) {
     const id = String(model || '').split(':')[0].trim().toLowerCase();
     if (!/^anthropic\/(?:claude|fable)(?:[-._]|$)/.test(id)) return null;
-    return { only: [id.includes('fable') ? 'azure' : 'amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
+    // Fable 允许安全留存，遵循 OpenRouter 账户和密钥策略。
+    if (/^anthropic\/(?:claude[-._])?fable(?:[-._]|$)/.test(id)) return { only: ['azure'], allow_fallbacks: false };
+    return { only: ['amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
   }
   function modelRoute(model) { return claudeProvider(model)?.only[0] || readModelRoutes()[routingModel(model)] || ''; }
   function routeName(slug) { return ({ anthropic: 'Anthropic', 'claude-on-aws': 'Claude Platform on AWS', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex', azure: 'Azure' })[slug] || slug; }
@@ -3183,7 +3185,9 @@
     $('route-note').hidden = sel.disabled;
     if (sel.disabled) {
       sel.replaceChildren(routeOption(saved, routeName(saved) + '（固定）'));
-      $('route-status').textContent = 'Claude 已固定供应商，禁止回退。已请求 ZDR 并禁止数据收集。严格零保留还需在 OpenRouter 隐私设置中选 ZDR only。';
+      $('route-status').textContent = saved === 'azure'
+        ? 'Fable 仅使用 Azure，禁止回退。小岛不要求零留存，发送的聊天和记忆可能被留存用于安全监测。'
+        : 'Claude 已固定供应商，禁止回退。已请求 ZDR 并禁止数据收集。严格零保留还需在 OpenRouter 隐私设置中选 ZDR only。';
       return;
     }
     $('route-status').textContent = '正在读取可选供应商…';
