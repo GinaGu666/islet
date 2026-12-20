@@ -3085,6 +3085,9 @@
   function modelRoute(model) { return claudeProvider(model)?.only[0] || readModelRoutes()[routingModel(model)] || ''; }
   function routeName(slug) { return ({ anthropic: 'Anthropic', 'claude-on-aws': 'Claude Platform on AWS', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex', azure: 'Azure' })[slug] || slug; }
   function applyModelRoute(payload, model) {
+    if (routingModel(payload.model || model).toLowerCase() === 'openai/gpt-5.6-sol') {
+      payload.prompt_cache_options = { ...payload.prompt_cache_options, ttl: '30m' };
+    }
     const fixed = claudeProvider(payload.model || model);
     if (fixed) {
       delete payload.models;
