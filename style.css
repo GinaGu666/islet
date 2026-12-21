@@ -878,3 +878,31 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 :root { --porch:url("assets/porch.webp"); --blue-room:url("assets/blue-room.webp"); }
 :root { --hill-art:url("assets/hill-art.webp"); }
 #chat.wl-wallpaper { --lantern-art:url("assets/lantern-art.webp"); }
+
+/* Guest Star */
+#wl-home #wl-places { gap:0; justify-content:space-evenly }
+#wl-home #wl-places button { padding:12px 5px; font:15px var(--serif); white-space:nowrap }
+#gs-lamp { flex:none; border:0; background:radial-gradient(closest-side,#ffc36480,transparent); color:#e59c36; font:22px Georgia; width:38px; height:38px; cursor:pointer; opacity:var(--gs-light); text-shadow:0 0 8px #ffae3c }
+#gs-lamp[hidden] { display:none }
+.guest .wl-sky { aspect-ratio:2.35; background:#162745 url("assets/guest-window.webp") center/cover }
+.guest .wl-sky svg { display:none!important }
+.guest .wl-sky::before { content:""; position:absolute; inset:46% 12% 4% 65%; background:radial-gradient(closest-side,#fff6baad,#ffab4359,transparent); opacity:var(--gs-light,.6); pointer-events:none }
+.guest .wl-title div { font:clamp(21px,7vw,32px)/1.6 Georgia; letter-spacing:.03em }
+.guest .wl-title { max-width:62% }
+.guest .wl-title span { font-size:12px }
+.gs-quote { font:16px/2 var(--serif); white-space:pre-wrap; overflow-wrap:anywhere; padding:0 6px }
+.guest #wl-home:has(#gs-room) .wl-sky { display:none }
+.guest #wl-panel:has(#gs-room) { padding:0; background:#241d1a }
+#gs-room { position:relative; aspect-ratio:9/16; width:min(100%,44dvh); margin:auto; background:url("assets/guest-star.webp") center/cover; text-align:center }
+#gs-room strong { position:absolute; top:5%; left:0; width:100%; font:italic 24px Georgia; color:#fff3d9; text-shadow:0 1px 8px #32180b }
+#wl-home #gs-room button { position:absolute; transform:translate(-50%,-50%); padding:8px 13px; background:#331e15dc; border:1px solid #ffd69d99; color:#fff0d2; border-radius:28px; white-space:nowrap; font:15px var(--serif) }
+.gs-book { background:linear-gradient(90deg,#f8eed7,#fff7e5 45%,#dcc5a2 50%,#fff7e5 55%,#f8eed7); color:#553623; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); border-radius:6px; font-family:var(--serif) }
+.gs-book section { padding:14px 10px; min-height:128px; text-align:center }
+.gs-book section:last-child { grid-column:1/3; min-height:0; border-top:1px solid #80512733 }
+#wl-home .gs-book button { display:block; width:100%; text-align:left; border-bottom:1px solid #80512733; overflow-wrap:anywhere; padding:10px 3px }
+.gs-paid { color:#855029!important; opacity:.76 }
+.guest #wl-panel input { max-width:100% }
+.guest #wl-panel img { display:block; margin-top:8px }
+#chat.guest-art { background:linear-gradient(var(--veil),var(--veil)),url("assets/guest-star.webp") center/cover }
+/* A distant window above other island views, with no tap interception. */
+body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var(--safe-top) + 5px); left:50%; width:5px; height:5px; border-radius:50%; background:#ffd67a; box-shadow:0 0 5px 2px #ffa738,0 0 14px 5px #ffb54370; opacity:var(--gs-light); pointer-events:none; z-index:99 }
