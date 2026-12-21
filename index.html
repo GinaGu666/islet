@@ -2700,7 +2700,7 @@
       const last = chunks.length ? chunks[chunks.length - 1].updated : 0;
       return { c, chunks, last };
     }).sort((a, b) => (!!b.c.pinned - !!a.c.pinned) || (b.last - a.last));
-    wrap.innerHTML = rows.filter(({ c }) => !c.lighthouse?.moved && !c.bittersweet?.moved && !c.blueHour?.moved).map(({ c, chunks, last }) => {
+    wrap.innerHTML = rows.filter(({ c }) => !c.lighthouse?.moved && !c.bittersweet?.moved && !c.blueHour?.moved && !c.guestStar?.moved).map(({ c, chunks, last }) => {
       const st = distillState[c.id];
       const mark = st && st.st === 'running' ? ' <span style="opacity:.6">…</span>'
                  : st && st.st === 'fail'    ? ' <span style="color:var(--danger);font-weight:700">!</span>' : '';
@@ -6223,6 +6223,47 @@
       if (n.image) m.content.push({type:'image_url',image_url:{url:n.image}});
     }
   }
+  async function guestMove(c) {
+    const movingIn=!c.guestStar.moved;
+    if (!await uiConfirm(movingIn?'正式搬入 Guest Star？':'搬回岛上？',{
+      sub:movingIn?'岛上列表将隐藏这位住户。从 Wonderland 或顶部的星光进门，随时可以搬回。':'恢复岛上入口，聊天、记忆、账本和信件都会保留。'
+    })) return;
+    if (!wlGuest || $('wl-overlay').hidden || branchBusy || c!==guestOwner() || !!c.guestStar.moved===movingIn) return;
+    if (!guestSave(c,{moved:movingIn})) return;
+    wlVisit=null;
+    wlRoomSync(); renderDrawerCompanions(); wlRender();
+  }
+
+  function guestArchive(c,box) {
+    const sent=c.guestStar.sent || [];
+    const title=document.createElement('summary');
+    title.textContent='已送达 · '+sent.length;
+    title.style.cssText='cursor:pointer;padding:14px 0';
+    box.replaceChildren(title);
+    if (!box.open) return;
+    if (!sent.length) box.append('送达的信会留在这里。');
+    for (const n of sent.slice().reverse()) {
+      const row=document.createElement('article'), stamp=document.createElement('small');
+      stamp.textContent=wlDate(n.at)+' 放入 · '+wlDate(n.deliveredAt)+' 送达';
+      row.append(stamp);
+      if (n.text) row.append('\n'+n.text);
+      if (n.image) {
+        const img=new Image();
+        img.loading='lazy'; img.alt='信里的图片'; img.src=n.image;
+        img.style.cssText='width:100%;height:auto;border-radius:8px';
+        row.append(img);
+      }
+      const remove=document.createElement('button');
+      remove.textContent='删除留存';
+      remove.onclick=async()=>{
+        if (!await uiConfirm('删除这封信的本机留存？',{sub:'删除后无法在信格里找回。',ok:'删除'})) return;
+        if (!box.isConnected || c!==guestOwner() || !c.guestStar.sent?.includes(n)) return;
+        if (guestSave(c,{sent:c.guestStar.sent.filter(x=>x!==n)})) guestArchive(c,box);
+      };
+      row.append(remove); box.append(row);
+    }
+  }
+
   function guestRender(panel,page='door') {
     const c=guestOwner(), data=c?.guestStar;
     $('wl-owner').textContent=c?c.name+' · '+guestLight():'山上 · 炉火';
@@ -6251,6 +6292,7 @@
       panel.firstChild.textContent=data.door || '窗里有光，推门就好。';
       button('推门进去',()=>go('room'),panel.lastChild,'wl-primary');
       button('门牌与钥匙',()=>go('settings'),panel.lastChild);
+      button(data.moved?'搬回岛上':'正式搬入 Guest Star',()=>guestMove(c));
       return;
     }
     if (page==='room') {
@@ -6290,7 +6332,7 @@
           file.value='';
         };
       }
-      if (!data.rows.length && !data.mail.length && !data.door) button('重选住户',async()=>{
+      if (!data.moved && !data.sent?.length && !data.rows.length && !data.mail.length && !data.door) button('重选住户',async()=>{
         if (!await uiConfirm('收回钥匙？') || c.guestStar!==data || c!==guestOwner() || isLoading) return;
         delete c.guestStar;
         if (!saveCompanions()) c.guestStar=data;
@@ -6318,7 +6360,7 @@
       return;
     }
     nav.append('只投给 '+c.name);
-    panel.insertAdjacentHTML('beforeend','<textarea maxlength="800" placeholder="半句话，或者只放一张图…"></textarea><input type="file" accept="image/*"><p><small>保存在本机，包含在整岛备份里。下一条主线新消息会带给他的模型，那一轮只开放账本工具。回复保存后清空。</small></p>');
+    panel.insertAdjacentHTML('beforeend','<textarea maxlength="800" placeholder="半句话，或者只放一张图…"></textarea><input type="file" accept="image/*"><p><small>保存在本机，包含在整岛备份里。下一条主线新消息会带给他的模型，那一轮只开放账本工具。回复保存后，图文留在「已送达」，不会重复递送。</small></p>');
     const input=panel.querySelector('textarea'), file=panel.querySelector('input');
     const send=button('放进信格',async()=>{
       const text=input.value.trim(), f=file.files[0];
@@ -6331,6 +6373,10 @@
       } catch { toast('图片读取失败，请换一张'); }
       finally { send.disabled=false; }
     },panel,'wl-primary');
+    const archive=document.createElement('details');
+    archive.id='gs-archive';
+    archive.ontoggle=()=>{ if (c===guestOwner()) guestArchive(c,archive); };
+    panel.append(archive); guestArchive(c,archive);
     for (const n of data.mail) {
       const row=document.createElement('article'); panel.append(row);
       row.dataset.letter=n.id;
@@ -6682,7 +6728,7 @@
     const c = [wlOwner(),hillOwner(),blueOwner(),guestOwner()].find(x=>x && x.id === activeCompanionId);
     if (!c || c.id !== wlVisit) wlVisit = null;
     const room = $('wl-room');
-    const visible = !!(c && c.id === activeCompanionId && (wlVisit === c.id || c.lighthouse?.moved || c.bittersweet?.moved || c.blueHour?.moved));
+    const visible = !!(c && c.id === activeCompanionId && (wlVisit === c.id || c.lighthouse?.moved || c.bittersweet?.moved || c.blueHour?.moved || c.guestStar?.moved));
     room.hidden = !visible;
     room.setAttribute('aria-label',c?.guestStar ? 'Guest Star 背景' : c?.blueHour ? '蓝时屋背景' : c?.bittersweet ? '苦甜背景' : '灯塔背景');
     $('chat').classList.toggle('guest-art',!!(visible && c.guestStar && room.getAttribute('aria-pressed') === 'true'));
@@ -6891,7 +6937,15 @@
   function wlAck(rows) {
     const g=guestOwner();
     if (rows.length && g && rows.every(n=>g.guestStar.mail.includes(n))) {
-      if (!guestSave(g,{mail:g.guestStar.mail.filter(n=>!rows.includes(n))})) toast('信格状态未保存，可能重送');
+      // Move only the confirmed batch in one save. Later letters stay queued.
+      const deliveredAt=Date.now();
+      const sent=(g.guestStar.sent || []).concat(rows.map(n=>({...n,deliveredAt})));
+      if (!guestSave(g,{mail:g.guestStar.mail.filter(n=>!rows.includes(n)),sent})) {
+        toast('信格状态未保存，可能重送'); return;
+      }
+      if (wlGuest && $('gs-archive')) guestArchive(g,$('gs-archive'));
+      if (wlGuest && $('gs-room')) guestRender($('wl-panel'),'room');
+
       if (wlGuest) for (const el of $('wl-panel').querySelectorAll('[data-letter]')) {
         if (!g.guestStar.mail.some(n=>n.id===el.dataset.letter)) el.remove();
       }
