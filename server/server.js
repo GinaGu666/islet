@@ -156,8 +156,9 @@ function agoText(ms) {
 function claudeProvider(model) {
   const id = String(model || '').split(':')[0].trim().toLowerCase();
   if (!/^anthropic\/(?:claude|fable)(?:[-._]|$)/.test(id)) return null;
-  // Fable 允许安全留存，遵循 OpenRouter 账户和密钥策略。
+  // Fable 和 Opus 5.6 允许安全留存，遵循 OpenRouter 账户和密钥策略。
   if (/^anthropic\/(?:claude[-._])?fable(?:[-._]|$)/.test(id)) return { only: ['azure'], allow_fallbacks: false };
+  if (id === 'anthropic/claude-opus-5.6') return { only: ['amazon-bedrock'], allow_fallbacks: false, data_collection: 'deny' };
   return { only: ['amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
 }
 
