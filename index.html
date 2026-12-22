@@ -3082,10 +3082,10 @@
     if (!/^anthropic\/(?:claude|fable)(?:[-._]|$)/.test(id)) return null;
     // Fable 和 Opus 5.6 允许安全留存，遵循 OpenRouter 账户和密钥策略。
     if (/^anthropic\/(?:claude[-._])?fable(?:[-._]|$)/.test(id)) return { only: ['azure'], allow_fallbacks: false };
-    if (id === 'anthropic/claude-opus-5.6') return { only: ['amazon-bedrock'], allow_fallbacks: false, data_collection: 'deny' };
+    if (id === 'anthropic/claude-opus-5.6') return { allow_fallbacks: false, data_collection: 'deny' };
     return { only: ['amazon-bedrock'], allow_fallbacks: false, zdr: true, data_collection: 'deny' };
   }
-  function modelRoute(model) { return claudeProvider(model)?.only[0] || readModelRoutes()[routingModel(model)] || ''; }
+  function modelRoute(model) { const policy = claudeProvider(model); return policy ? (policy.only?.[0] || '') : (readModelRoutes()[routingModel(model)] || ''); }
   function routeName(slug) { return ({ anthropic: 'Anthropic', 'claude-on-aws': 'Claude Platform on AWS', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex', azure: 'Azure' })[slug] || slug; }
   function applyModelRoute(payload, model) {
     if (routingModel(payload.model || model).toLowerCase() === 'openai/gpt-5.6-sol') {
@@ -3105,6 +3105,7 @@
   /* 请求诊断只在当前界面显示，不存入聊天、备份或模型上下文。不展示原始请求/响应头。 */
   function requestContext(model, payload, url) {
     return { channel: 'OpenRouter', model: model || '', url: url || apiUrl(),
+      autoProvider: !!payload?.provider && !payload.provider.only && payload.provider.allow_fallbacks === false,
       route: payload && payload.provider && payload.provider.only && payload.provider.only[0] || '',
       secrets: [apiKey, localStorage.getItem('islet_notion_key') || '', localStorage.getItem('islet_memsrv_key') || ''].filter(Boolean), at: new Date().toLocaleString('zh-CN', {hour12:false}) + '（' + Intl.DateTimeFormat().resolvedOptions().timeZone + '）' };
   }
@@ -3145,7 +3146,7 @@
     if (typeof data === 'string') message = clean(data.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' '));
     return { summary, statusSummary, kind, status, code, type, message: message || '上游未返回可读的错误说明。',
       upstreamMessage: clean(upstream.message), upstreamCode: clean(upstream.code, 160), param: clean(fields.param, 160),
-      channel: ctx.channel, model: clean(ctx.model, 240), endpoint: diagnosticEndpoint(ctx), route: clean(ctx.route, 100), at: ctx.at,
+      channel: ctx.channel, model: clean(ctx.model, 240), endpoint: diagnosticEndpoint(ctx), route: clean(ctx.route, 100), autoProvider: ctx.autoProvider, at: ctx.at,
       provider: clean(meta.provider_name || data && (data.provider || data.provider_name), 160),
       requestId: clean(header('x-request-id') || header('request-id') || data && (data.request_id || data.id), 240),
       retryAfter: clean(header('retry-after'), 160),
@@ -3167,6 +3168,7 @@
   }
   function failureText(f) {
     return ['请求失败：' + f.summary, '时间：' + f.at, '线路：' + f.channel, f.model && '请求模型：' + f.model,
+      f.autoProvider && 'OpenRouter 自动选择供应商，禁止回退',
       f.route && '已指定 ' + routeName(f.route) + '，未切换供应商', f.provider && '报错供应商：' + f.provider,
       '接口：' + f.endpoint, 'HTTP：' + (f.status == null ? '未收到' : f.status + (f.status === 200 ? '（连接成功，随后返回错误）' : '')),
       f.code && '错误代码：' + f.code, f.type && '错误类型：' + f.type, f.param && '相关参数：' + f.param,
@@ -3190,6 +3192,10 @@
     const fixed = claudeProvider(model);
     sel.disabled = !!fixed;
     $('route-note').hidden = sel.disabled;
+    if (fixed && !fixed.only) {
+      $('route-status').textContent = 'Opus 5.6 由 OpenRouter 自动选择供应商，失败后不换供应商。聊天和记忆可能因安全监测被留存。';
+      return;
+    }
     if (sel.disabled) {
       sel.replaceChildren(routeOption(saved, routeName(saved) + '（固定）'));
       $('route-status').textContent = !fixed.zdr
