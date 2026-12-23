@@ -1,16 +1,5 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
-  /* 西文单独立一族：只接管拉丁字母/数字/西文标点，并把字号顶大一档去够中文的字面。
-     中英同号时英文总显小，是因为汉字几乎占满字身框、拉丁字母只占七成左右。
-     嫌英文太大就把 105% 调回 100%；size-adjust 老浏览器不认，忽略即可，不影响别的。
-     西文首选 Iowan Old Style：苹果自家 Books 的正文字体，iOS / macOS 都自带，能用 local() 点到名。
-     不要用 ui-serif（New York）：它是"系统字体"，自带整套中文回落，会把汉字一起接管成苹方，宋体永远轮不到。 */
-  @font-face {
-    font-family: "IsletLatin";
-    src: local("Iowan Old Style"), local("Georgia"), local("Times New Roman");
-    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+2122, U+2212;
-    size-adjust: 105%;
-  }
   /* Inter italic Latin subsets, unmodified, @fontsource/inter 5.3.0.
      Embedded so the italic design does not depend on installed fonts or a CDN.
 Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
@@ -148,14 +137,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     --safe-bottom: env(safe-area-inset-bottom, 0px);
     /* 字体栈是逐字回落的：中文字体排在前面，英文也会被它接管（宋体的西文又细又小）。
        所以西文族在前、中文族在后，各自命中各自的字。 */
-    --serif:     "IsletLatin", Georgia, "Noto Serif SC", "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", STSong, SimSun, serif;
+    --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif;
     --italic:    "IsletItalic", var(--serif);
-    --sans:      -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif;
     --mono:      ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-    /* 阅读字号：默认「标准」，可在设置里调大。
-       气泡和正文取同号——原来 16 / 17 差一档，一屏里两种大小，眼睛会一直在重新对焦。 */
-    --fs-bubble: 17px;
-    --fs-ai:     17px;
+    /* 标准档沿用「田」的气泡与回复字号。 */
+
+    --fs-bubble: 15.5px;
+    --fs-ai:     16.5px;
     --fs-think:  14.5px;
     --fs-input:  17px;
     color-scheme: light;
@@ -259,7 +248,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .branch-delete { color: var(--danger); }
 
   /* 对话区 */
-  .chat { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px 16px 20px; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }
+  .chat { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 18px max(16px, calc((100% - 688px) / 2)) 28px; display: flex; flex-direction: column; gap: 18px; scroll-behavior: smooth; }
   .chat::-webkit-scrollbar { width: 0; }
   .chat.streaming { scroll-behavior: auto; }   /* 流式期间每帧都在改 scrollTop，平滑滚动会跟它打架、画面发抖 */
   .chat.bulk .msg { animation: none; }         /* 整屏重建时别让几十条一起做入场动画 */
@@ -269,7 +258,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
   .msg.user { align-self: flex-end; align-items: flex-end; }
   .msg.ai { align-self: flex-start; align-items: flex-start; width: 100%; max-width: 100%; }
-  .bubble { max-width: 100%; background: var(--user); color: var(--user-ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 15px; font-family: var(--serif); font-weight: 500; font-size: var(--fs-bubble); line-height: 1.55; letter-spacing: .01em; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; box-shadow: 0 1px 2px rgba(43,42,40,0.04), 0 3px 12px rgba(43,42,40,0.05); }
+  .bubble { max-width: 100%; background: var(--user); color: var(--user-ink); border: 1px solid var(--line); border-radius: 18px 18px 4px 18px; padding: 10px 14px; font-family: var(--sans); font-size: var(--fs-bubble); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
   .time { font-size: 11px; color: var(--ink-3); padding: 4px 4px 0; }
   .to-bottom { position: fixed; left: 50%; margin-left: -19px; bottom: calc(108px + var(--safe-bottom)); z-index: 20; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(0,0,0,0.10); opacity: 0; pointer-events: none; transform: translateY(6px); transition: opacity .18s, transform .18s; }
   .to-bottom.show { opacity: 1; pointer-events: auto; transform: none; }
@@ -281,7 +270,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .edit-bar.hidden { display: none; }
   .edit-bar .x { margin-left: auto; background: none; border: none; color: var(--accent); font-size: 12.5px; font-weight: 600; padding: 2px 4px; }
 
-  .ai-eyebrow { display: flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink-2); margin-bottom: 7px; }
+  .ai-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-2); margin-bottom: 5px; }
   .ai-eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   .ava { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0; font-family: var(--serif); }
   .tab-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
@@ -339,7 +328,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .habit-del { background: none; border: none; color: var(--ink-3); padding: 6px 2px; flex-shrink: 0; }
   .habit-empty { text-align: center; color: var(--ink-3); padding: 30px 0 22px; font-size: 13.5px; }
   .habit-add { margin: 14px 0 6px; align-self: flex-start; }
-  .ai-eyebrow .name { font-family: var(--serif); font-weight: 600; font-size: 14.5px; color: var(--ink); }
+  .ai-eyebrow .name { font-weight: 600; color: var(--ink-2); }
   .ai-eyebrow .model { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .ai-eyebrow .t { color: var(--ink-3); font-size: 11.5px; flex-shrink: 0; }
 
@@ -361,8 +350,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .think-body-inner { font-family: var(--serif) !important; margin-top: 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--accent-line); font-size: var(--fs-think); line-height: 1.6; letter-spacing: .01em; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
 
   /* AI 正文 + Markdown */
-  .msg.ai > .ai-text { max-width: 100%; }
-  .ai-text { font-family: var(--serif) !important; font-weight: 500; font-size: var(--fs-ai); line-height: 1.6; letter-spacing: .01em; color: var(--ink); overflow-wrap: break-word; word-break: normal; text-wrap: pretty; }
+  .msg.ai > .ai-text { max-width: 100%; padding-left: 14px; border-left: 2px solid var(--accent-line); }
+  .ai-text { font-family: var(--serif) !important; font-size: var(--fs-ai); line-height: 1.85; color: var(--ink); overflow-wrap: anywhere; }
   .reply-actions { display:flex; align-items:center; flex-wrap:wrap; gap:5px; margin-top:5px; width:100%; }
   .reply-actions button { border:0; background:transparent; color:var(--ink-3); padding:5px 8px; min-height:32px; font:inherit; font-size:12px; cursor:pointer; border-radius:10px; }
   .reply-actions button:active { background:var(--accent-weak); }
@@ -381,7 +370,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .request-error button { margin: 8px 8px 0 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink-2); font: inherit; cursor: pointer; }
   /* 段距原来是死值 10px，比行距还小，整段会糊成一坨。
      改成跟着字号走的 1.1em，段与段之间的空当明显宽过行与行，眼睛才有落脚点。 */
-  .ai-text p { margin: 0 0 .65em; }
+  .ai-text p { margin: 0 0 .7em; }
   .ai-text p:last-child { margin-bottom: 0; }
   .ai-text h1, .ai-text h2, .ai-text h3, .ai-text h4 { line-height: 1.4; margin: 1.1em 0 .4em; font-weight: 700; letter-spacing: 0; }
   .ai-text > :first-child { margin-top: 0; }
@@ -813,7 +802,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .wl-title div { font:32px/1.55 var(--serif); letter-spacing:.2em; }
   .wl-title span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px; }
   #wl-home button,#wl-open { cursor:pointer; background:none; color:inherit; border:0; font:inherit; padding:10px; }
-  #wl-open { font:14px Georgia,serif; color:var(--accent); }
+  #wl-open { font:14px var(--serif); color:var(--accent); }
   #wl-home #wl-close { position:absolute; top:6px; right:6px; color:white; font-size:24px; width:44px; }
   #wl-overlay.blue #wl-home { background:#101e34; color:#ffecc8; --line:#e0b77b35; --accent:#ffda96; --on-accent:#202b3b; }
   .blue .wl-sky { background:var(--porch) center/cover; aspect-ratio:2.1; }
@@ -835,7 +824,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #blue-scene button[aria-pressed=true] span,#wl-home .blue-chip { background:#ffdda0; color:#382717; box-shadow:0 0 18px #ffc77366; }
   #blue-actions { padding:12px 16px 18px; }
   #blue-actions textarea { color:#fff1d0; background:#1d304a; }
-  #blue-actions .blue-paper { background:#fff1d2; color:#422f26; padding:18px; font:16px/1.8 var(--serif); animation:unfold .5s ease-out; transform-origin:top; }
+  #blue-actions .blue-paper { background:#fff1d2; color:#422f26; padding:18px; font:var(--fs-ai)/1.85 var(--serif); animation:unfold .5s ease-out; transform-origin:top; }
   @keyframes unfold { from { transform:perspective(450px) rotateX(-75deg); opacity:0; } }
   #blue-hug { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); pointer-events:none; font-size:54px; text-shadow:0 0 22px #ffae48; color:#ffdb9c; }
   #blue-hug i { display:inline-block; animation:snuggle 2.1s both; }
@@ -849,14 +838,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .hill .wl-sky { aspect-ratio:2.05; background:linear-gradient(90deg,#112f32a6,transparent 54%),var(--hill-art) 72% center/cover; }
   .hill .wl-sky svg { display:none !important; }
   .hill #wl-home #wl-close { text-shadow:0 1px 5px #20342d; }
-  .hill #wl-panel article.paper { margin:16px 1px; padding:16px 18px 20px; color:#254f50; background:linear-gradient(120deg,#fffaf0,#f6eedc); border:none; box-shadow:0 2px 7px #37270618; font:16px/1.9 var(--serif); }
+  .hill #wl-panel article.paper { margin:16px 1px; padding:16px 18px 20px; color:#254f50; background:linear-gradient(120deg,#fffaf0,#f6eedc); border:none; box-shadow:0 2px 7px #37270618; font:var(--fs-ai)/1.85 var(--serif); }
   #chat.hill-art { background:linear-gradient(var(--veil),var(--veil)),var(--hill-art) 75% center/cover no-repeat; }
   #wl-panel { padding:14px 19px 22px; font-size:14px; line-height:1.65; }
   #wl-panel nav,.wl-row { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; }
   #wl-panel nav button { padding:8px 4px; border-bottom:2px solid transparent; }
   #wl-panel nav button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:600; }
   #wl-panel textarea { display:block; box-sizing:border-box; width:100%; padding:13px; resize:vertical; margin:12px 0 6px; background:var(--card); color:inherit; border:1px solid var(--line); border-radius:12px; font-family:inherit; font-size:16px; line-height:1.6; }
-  #wl-panel article { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; white-space:pre-wrap; }
+  #wl-panel article { font:var(--fs-ai)/1.85 var(--serif); padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; white-space:pre-wrap; }
   #wl-panel small { font-size:12px; opacity:.8; }
   #wl-panel .wl-primary { background:var(--accent); color:var(--on-accent); padding:8px 16px; border-radius:22px; }
   #wl-panel footer { border-top:1px solid var(--line); margin-top:14px; padding-top:10px; }
@@ -890,7 +879,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .guest .wl-title div { font:clamp(21px,7vw,32px)/1.6 Georgia; letter-spacing:.03em }
 .guest .wl-title { max-width:62% }
 .guest .wl-title span { font-size:12px }
-.gs-quote { font:16px/2 var(--serif); white-space:pre-wrap; overflow-wrap:anywhere; padding:0 6px }
+.gs-quote { font:var(--fs-ai)/1.85 var(--serif); white-space:pre-wrap; overflow-wrap:anywhere; padding:0 6px }
 .guest #wl-home:has(#gs-room) .wl-sky { display:none }
 .guest #wl-panel:has(#gs-room) { padding:0; background:#241d1a }
 #gs-room { position:relative; aspect-ratio:9/16; width:min(100%,44dvh); margin:auto; background:url("assets/guest-star.webp") center/cover; text-align:center }
