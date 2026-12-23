@@ -426,7 +426,7 @@
     </div>
   </div>
 </div>
-<!-- 动态：岛主发给小岛上所有人看的，角色下次聊天时看到 -->
+<!-- 动态：仅公开动态在角色下次聊天时看到 -->
 <div class="overlay" id="moments-overlay">
   <div class="sheet">
     <div class="grabber"></div>
@@ -435,7 +435,11 @@
       <button class="sheet-x" type="button" aria-label="关闭动态" onclick="closeMoments()">×</button>
     </div>
     <div class="form">
-      <textarea class="field" id="moment-text" placeholder="想让大家看到点什么…" style="height:80px"></textarea>
+      <textarea class="field" id="moment-text" placeholder="写点什么…" style="height:80px"></textarea>
+      <div class="toggle-row">
+        <label class="tg-main" for="moment-private">仅自己可见</label>
+        <label class="switch"><input type="checkbox" id="moment-private" onchange="updateMomentControls()"><span class="slider"></span></label>
+      </div>
       <div class="moment-draft-imgs" id="moment-draft-imgs"></div>
       <input type="file" id="moment-file" accept="image/*" multiple style="display:none" onchange="pickMomentImgs(this)">
       <div style="display:flex;gap:10px">
@@ -443,6 +447,7 @@
         <button class="comp-tab" type="button" id="moment-cancel" style="margin-top:18px;display:none" onclick="cancelMomentEdit()">取消</button>
         <button class="btn-primary" type="button" id="moment-post" style="flex:1" onclick="postMoment()">发布</button>
       </div>
+      <div class="form-note" id="moment-privacy-note" hidden></div>
       <div class="form-note" id="moment-edit-note" hidden>看过的角色不会再收到。原聊天里仍保留当时的文字和图片。</div>
       <div class="form-note" id="moment-new-note">小岛上的每个角色下次和你聊天时会看到（不用 TA 回复、不额外发请求）。两周前的不再递过去。</div>
       <div id="moments-list" style="margin-top:6px"></div>
@@ -1366,7 +1371,7 @@
   }
 
   /* ---------- 动态 ----------
-     岛主发给小岛上所有人看的（文字 + 最多 3 张图）。不当场请求模型：哪个角色下次收到她的消息，
+     公开动态（文字 + 最多 3 张图）。不当场请求模型：哪个角色下次收到她的消息，
      就把 TA 还没看过的（两周内、最多 3 条）快照挂在那条用户消息的 moments 上，存进聊天记录，
      所以之后的上下文里一直在，缓存前缀也不变。已看到的位置记在角色的 momentSeen（时间戳）。
      图片放 IndexedDB 的 imgs，归动态所有：删消息不删它，删动态才删。 */
@@ -1382,15 +1387,25 @@
     for (const id of ['moment-add', 'moment-post', 'moment-cancel']) $(id).disabled = busy;
     $('moment-text').readOnly = momentPosting;
     $('moment-title').textContent = momentEdit ? '编辑动态' : '动态';
-    $('moment-post').textContent = momentEdit ? '保存' : '发布';
+    const toggle = $('moment-private');
+    toggle.disabled = busy;
+    const onlyMe = toggle.checked;
+    const publish = momentEdit?.post.onlyMe && !onlyMe;
+    $('moment-post').textContent = onlyMe ? '私密保存' : publish ? '公开发布' : momentEdit ? '保存' : '发布';
+    const note = $('moment-privacy-note');
+    note.hidden = !onlyMe && !publish;
+    note.textContent = publish ? '将按当前时间重新发布，所有角色都能看到。'
+      : '文字和图片不会发给角色，完整备份仍会包含这条动态。' +
+        (momentEdit ? '原聊天中已有的内容会保留。' : '');
     $('moment-cancel').style.display = momentEdit ? 'block' : 'none';
-    $('moment-edit-note').hidden = !momentEdit;
-    $('moment-new-note').hidden = !!momentEdit;
+    $('moment-edit-note').hidden = !momentEdit || onlyMe || !!publish;
+    $('moment-new-note').hidden = !!momentEdit || onlyMe;
     $('moments-list').hidden = !!momentEdit;
   }
   function editMoment(post) {
     if (momentEdit || momentPosting || momentPicking) return;
-    momentEdit = { post, text: $('moment-text').value, draft: momentDraft };
+    momentEdit = { post, text: $('moment-text').value, draft: momentDraft, onlyMe: $('moment-private').checked };
+    $('moment-private').checked = !!post.onlyMe;
     momentDraft = (post.imgs || []).map(id => ({ id }));
     $('moment-text').value = post.text || '';
     updateMomentControls();
@@ -1399,6 +1414,7 @@
     $('moment-text').focus();
   }
   function finishMomentDraft() {
+    $('moment-private').checked = momentEdit ? momentEdit.onlyMe : false;
     momentDraft = momentEdit ? momentEdit.draft : [];
     $('moment-text').value = momentEdit ? momentEdit.text : '';
     momentEdit = null;
@@ -1448,6 +1464,7 @@
     momentPosting = true;
     updateMomentControls();
     const original = momentEdit && momentEdit.post;
+    const onlyMe = $('moment-private').checked;
     const added = momentDraft.filter(p => p.blob);
     const imgs = momentDraft.map(p => p.id);
     let removed = [];
@@ -1456,21 +1473,26 @@
         await imgPut({ id: p.id, blob: p.blob, created: Date.now() });
         if (!(await imgGet(p.id))) throw new Error('图片没存进本机');
       }
+      if (!momentsCurrent()) throw new Error('动态已变动，请刷新后再试');
       const next = moments.slice();
       if (original) {
         const index = next.indexOf(original);
-        if (index < 0 || JSON.stringify(next) !== (localStorage.getItem('islet_moments') || '[]'))
-          throw new Error('动态已变动，请刷新后再编辑');
-        const updated = { ...original, text, imgs };
+        if (index < 0) throw new Error('动态已变动，请刷新后再编辑');
+        const updated = { ...original, text, imgs, onlyMe };
         removed = (original.imgs || []).filter(id => !imgs.includes(id));
         // 看过的角色可能仍在聊天快照里引用旧图，随动态一起备份和删除。
-        if (removed.length && companions.some(c => c.momentSeen >= original.ts)) {
+        if (removed.length && !original.onlyMe && companions.some(c => c.momentSeen >= original.ts)) {
           updated.previousImgs = (original.previousImgs || []).concat(removed);
           removed = [];
         }
-        next[index] = updated;
+        if (original.onlyMe && !onlyMe) {
+          // 期间其他公开动态可能已推进 momentSeen。
+          updated.ts = Date.now();
+          next.splice(index, 1);
+          next.unshift(updated);
+        } else next[index] = updated;
       } else {
-        next.unshift({ id: 'mo_' + genId(), ts: Date.now(), text, imgs });
+        next.unshift({ id: 'mo_' + genId(), ts: Date.now(), text, imgs, onlyMe });
       }
       if (!lsSet('islet_moments', JSON.stringify(next))) throw new Error('本机存储写不进去');
       moments = next;
@@ -1482,7 +1504,7 @@
     added.forEach(p => imgUrlCache.set(p.id, p.url));
     finishMomentDraft();
     renderMoments();
-    toast(original ? '动态已保存' : '发好了，大家下次聊天时会看到');
+    toast(onlyMe ? '已保存，仅自己可见' : original && !original.onlyMe ? '动态已保存' : '发好了，大家下次聊天时会看到');
     await removeMomentImages(removed);
   }
   async function removeMomentImages(ids) {
@@ -1494,6 +1516,7 @@
   async function deleteMoment(id) {
     const post = moments.find(p => p.id === id); if (!post) return;
     if (!(await uiConfirm('删掉这条动态？', { sub: '图片一起删。已经看到过的角色，聊天记录里还留着这条的文字。', ok: '删除', danger: true }))) return;
+    if (!momentsCurrent()) { toast('动态已变动，请刷新后再试'); return; }
     moments = moments.filter(p => p.id !== id);
     if (!saveMoments()) { moments.push(post); moments.sort((a, b) => b.ts - a.ts); return; }
     await removeMomentImages(momentImageIds(post));
@@ -1526,19 +1549,25 @@
       const meta = document.createElement('div'); meta.className = 'moment-meta';
       meta.innerHTML = '<span></span><span class="seen"></span><button type="button">编辑</button><button type="button">删除</button>';
       meta.children[0].textContent = fmtMomentTime(p.ts);
-      meta.children[1].textContent = seen.length ? '👀 ' + seen.join('、') : (stale ? '没人看到，已过两周' : '还没人看到');
+      meta.children[1].textContent = p.onlyMe ? '🔒 仅自己可见' : seen.length ? '👀 ' + seen.join('、') : (stale ? '没人看到，已过两周' : '还没人看到');
       meta.children[2].onclick = () => editMoment(p);
       meta.children[3].onclick = () => deleteMoment(p.id);
       div.appendChild(meta);
       list.appendChild(div);
     });
   }
+  // 其他标签页可能已将动态转为私密，避免用旧列表覆盖或发送。
+  function momentsCurrent() {
+    try { return JSON.stringify(moments) === (localStorage.getItem('islet_moments') || '[]'); }
+    catch { return false; }
+  }
   // 这个角色还没看过的动态（两周内、最多 3 条，旧的在前）；取走就推进 momentSeen
   function takeUnseenMoments(c) {
-    if (!c) return null;
+    if (!c || !momentsCurrent()) return null;
+    const visible = moments.filter(p => !p.onlyMe);
     const since = c.momentSeen || 0, now = Date.now();
-    const fresh = moments.filter(p => p.ts > since && now - p.ts <= MOMENT_FRESH).sort((a, b) => a.ts - b.ts);
-    const newest = moments.reduce((n, p) => Math.max(n, p.ts), 0);
+    const fresh = visible.filter(p => p.ts > since && now - p.ts <= MOMENT_FRESH).sort((a, b) => a.ts - b.ts);
+    const newest = visible.reduce((n, p) => Math.max(n, p.ts), 0);
     if (newest > since) { c.momentSeen = newest; saveCompanions(); }
     if (!fresh.length) return null;
     return fresh.slice(-MOMENT_BATCH).map(p => ({ id: p.id, ts: p.ts, text: p.text || '', imgs: (p.imgs || []).slice() }));
