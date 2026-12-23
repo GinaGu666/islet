@@ -145,7 +145,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
     --fs-bubble: 15.5px;
     --fs-ai:     16.5px;
-    --fs-think:  14.5px;
+    --fs-think:  12.5px;
     --fs-input:  17px;
     color-scheme: light;
   }
@@ -156,8 +156,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   /* 正文字体切到黑体（宋体在部分设备上回退效果不佳时用） */
   :root[data-aifont="sans"] { --italic: var(--sans); }
   :root[data-aifont="sans"] .ai-text,
-  :root[data-aifont="sans"] .bubble,
-  :root[data-aifont="sans"] .think-body-inner { font-family: var(--sans) !important; }
+  :root[data-aifont="sans"] .bubble { font-family: var(--sans) !important; }
   /* 等宽：终端味。中文没有真正的等宽字体，会自动回退到系统黑体，英文数字是等宽的——和终端里看到的一样 */
   :root[data-aifont="mono"] { --italic: var(--mono); }
   :root[data-aifont="mono"] .ai-text,
@@ -338,16 +337,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .tool-line::before { content: '✦'; position: absolute; left: 0; top: 0; font-size: 10px; color: var(--accent); opacity: .7; }
 
   /* 思考块 */
-  .think { margin-bottom: 10px; width: 100%; }
-  .think-head { display: flex; align-items: center; gap: 7px; background: none; border: none; cursor: pointer; color: var(--ink-2); font-size: 13px; padding: 2px 0; width: 100%; }
+  .think { margin: 0 0 8px 14px; width: calc(100% - 14px); font: var(--fs-think)/1.6 var(--sans); color: var(--ink-3); }
+  .think-head { display: flex; align-items: center; gap: 7px; background: none; border: none; cursor: pointer; color: inherit; font: inherit; padding: 2px 0; width: 100%; }
   .think-head .spark { color: var(--accent); display: flex; flex-shrink: 0; }
   .think-head .lbl { flex: 1; text-align: left; }
   .think-head .chev { color: var(--ink-3); display: flex; flex-shrink: 0; transition: transform .2s; }
   .think.open .think-head .chev { transform: rotate(90deg); }
   .think-body { max-height: 0; overflow: hidden; transition: max-height .25s ease; }
-  .think.open .think-body { max-height: 280px; overflow-y: auto; }
+  .think.open .think-body { max-height: 40vh; overflow-y: auto; }
   .think-body::-webkit-scrollbar { width: 0; }
-  .think-body-inner { font-family: var(--serif) !important; margin-top: 8px; padding: 2px 0 2px 12px; border-left: 2px solid var(--accent-line); font-size: var(--fs-think); line-height: 1.6; letter-spacing: .01em; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; }
+  .think-body-inner { margin-top: 6px; padding-left: 10px; border-left: 1px dotted var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
 
   /* AI 正文 + Markdown */
   .msg.ai > .ai-text { max-width: 100%; padding-left: 14px; border-left: 2px solid var(--accent-line); }
