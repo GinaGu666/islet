@@ -2021,7 +2021,11 @@
     if (await loadCompanions() === false) return;
 
     loadCatalogCache(); buildCatalogMap();
-    loadSessions();
+    const prepareChats = () => { loadSessions(); return splitHotChunks(); };
+    const skipped = navigator.locks
+      ? await navigator.locks.request('islet-split-hot', prepareChats)
+      : await prepareChats();
+    if (skipped) toast('有 ' + skipped + ' 块对话未完成整理，请先导出备份', 6000);
     seedEpis();
     if (currentId) { const sc = sessionCompanion(currentId); if (sc) { activeCompanionId = sc.id; localStorage.setItem('islet_active_companion', sc.id); } }
     if (activeCompanionId) {
@@ -2414,7 +2418,80 @@
   /* ---------- 一条河：每个角色一条不断的对话，底下按块存 ----------
    * sessions 里的每一项是一「块」（≤ CHUNK_MAX 条），同一角色的块按 first 接成一条河，界面上看不到块的边界。
    * 最新的 HOT_CHUNKS 块放 localStorage（同步读写），更早的块挪进 IndexedDB（不受 5MB 限制），滚到、搜到时按需加载。 */
-  const CHUNK_MAX = 500, HOT_CHUNKS = 1;   // 每个角色只把正在写的那一块留在 localStorage，其余都放 IndexedDB
+  const CHUNK_MAX = 200, HOT_CHUNKS = 1;   // 每个角色只把正在写的那一块留在 localStorage，其余都放 IndexedDB
+  // 仅在启动、界面打开前拆分旧热块。末块沿用原 id，保留当前会话和大事记关联。
+  async function splitHotChunks() {
+    const idx = 'islet_idx';
+    let skipped = 0;
+    for (const sid of sessions.filter(s => !s.cold).map(s => s.id)) {
+      const x = sessions.find(s => s.id === sid);
+      if (!x || x.cold) continue;
+      const key = 'islet_s_' + x.id;
+      const staged = [];
+      let committed = false;
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const all = JSON.parse(raw);
+        if (!Array.isArray(all)) throw Error();
+        if (all.length <= CHUNK_MAX) continue;
+        if (x.count > all.length) throw Error();
+        const before = localStorage.getItem(idx);
+        if (!before || JSON.stringify(JSON.parse(before)) !== JSON.stringify(sessions)) throw Error();
+        const parts = [];
+        let turns = x.distilled || 0;
+        // 从末尾留足 200 条。旧块之间按原顺序排列，即使导入的时间戳相同。
+        const cut = all.length - CHUNK_MAX;
+        for (let i = 0; i < all.length;) {
+          const end = i < cut ? Math.min(i + CHUNK_MAX, cut) : all.length;
+          const group = all.slice(i, end);
+          const tail = i === cut;
+          const id = tail ? x.id : crypto.randomUUID().replace(/-/g, '');
+          const users = group.filter(m => m.role === 'user').length;
+          const part = { ...x, id, cold: 1, count: group.length, distilled: Math.min(users, turns) };
+          turns -= part.distilled;
+          if (!tail) delete part.summary;
+          else if (group[0].ts && group[0].ts >= x.first &&
+              riverChunks(riverCid(x), branchOf(x)).at(-1) === x) part.first = group[0].ts;
+          parts.push(part);
+          await idbPut('chunks', { id, msgs: group });
+          if (!tail) staged.push(id);
+          const back = await idbGet('chunks', id);
+          if (!back || JSON.stringify(back.msgs) !== JSON.stringify(group)) throw Error();
+          i = end;
+        }
+        if (localStorage.getItem(idx) !== before || localStorage.getItem(key) !== raw ||
+            JSON.stringify(sessions) !== JSON.stringify(JSON.parse(before))) throw Error();
+        const next = sessions.flatMap(s => {
+          if (s === x) return parts;
+          if (s.forkSid !== x.id || !Number.isInteger(s.forkIdx)) return [s];
+          let offset = s.forkIdx;
+          for (const p of parts) {
+            if (offset < p.count) return [{ ...s, forkSid: p.id, forkIdx: offset }];
+            offset -= p.count;
+          }
+          return [s];
+        });
+        // 先一次性提交完整的冷索引，才缩短原副本。中断时任一版索引都有完整数据。
+        localStorage.setItem(idx, JSON.stringify(next));
+        sessions = next;
+        committed = true;
+        const tail = parts[parts.length - 1], recent = all.slice(cut);
+        const short = JSON.stringify(recent);
+        localStorage.setItem(key, short);
+        if (localStorage.getItem(key) !== short) throw Error();
+        tail.cold = 0;
+        try { localStorage.setItem(idx, JSON.stringify(next)); }
+        catch (e) { tail.cold = 1; throw e; }
+        if (currentId === x.id) messages = recent;
+        await idbDel('chunks', x.id).catch(() => {});
+      } catch (e) {
+        skipped++;
+        if (!committed) for (const id of staged) await idbDel('chunks', id).catch(() => {});
+      }
+    }
+    return skipped;
+  }
   function riverChunks(cid, bid = activeBranchFor(cid)) { return companionChunks(cid).filter(x => branchOf(x) === bid).sort((a, b) => ((a.first || a.updated || 0) - (b.first || b.updated || 0))); }
   function riverTotal(cid) { return riverChunks(cid).reduce((n, x) => n + (x.count || 0), 0); }
   async function loadChunk(id) {
@@ -9727,7 +9804,7 @@
     const f = n => n < 1048576 ? Math.round(n / 1024) + 'K' : (n / 1048576).toFixed(2) + 'M';
     updateStoreMeter();
     if (btn) { btn.disabled = false; btn.textContent = '腾空间：把旧对话挪进大仓库'; }
-    uiAlert(moved ? `挪好了，腾出 ${f(freed)}` : '没有可以挪的了', { sub: (moved ? `挪了 ${moved} 块旧对话进 IndexedDB，每块都读回来核对过才删的本地副本。` : '每个角色只剩正在聊的那一块在本地，已经是最省的状态。') + (kept ? `\n有 ${kept} 块核对没通过，原样留在本地，没有动。` : '') });
+    uiAlert(moved ? `挪好了，腾出 ${f(freed)}` : '没有可以挪的了', { sub: (moved ? `挪了 ${moved} 块旧对话进 IndexedDB，每块都读回来核对过才删的本地副本。` : '每个角色通常保留最近一块对话（约 200 条以内），更早的对话可在聊天里上滑查看。') + (kept ? `\n有 ${kept} 块核对没通过，原样留在本地，没有动。` : '') });
   }
   function updateStoreMeter() {
     const el = $('store-meter');
@@ -9748,7 +9825,7 @@
     const translated = translationIds.size;
     el.innerHTML = '本地存储约已用 ' + f(used) + ' / ~5M（' + parts + '）'
       + (translated ? ' · 英文译文已单独存入 IndexedDB' : '')
-      + (pct > 75 ? ' · <span style="color:var(--danger)">空间偏紧，建议备份后「归档旧对话」</span>' : '')
+      + (pct > 75 ? ' · <span style="color:var(--danger)">空间偏紧，请先导出备份</span>' : '')
       + '<div class="store-bar"><div class="store-fill" style="width:' + pct.toFixed(1) + '%"></div></div>';
   }
 
