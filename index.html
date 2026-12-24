@@ -349,7 +349,6 @@
       <input type="file" id="charimport-file" accept=".json,application/json" multiple style="display:none" onchange="importCharacterFile(this)">
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
-      <button class="comp-tab habit-add" type="button" id="free-space-btn" onclick="freeUpSpace()">腾空间：把旧对话挪进大仓库</button>
       <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-17 · 样式与插画拆分 · EPUB 按需加载</div>
       <button class="btn-primary" onclick="saveSetup()">保存</button>
       <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
@@ -1882,6 +1881,7 @@
     }
   }
   async function buildBackup() {
+    await flushChats();
     const snapshot = () => JSON.stringify([sessions, moments, currentId]);
     const start = snapshot();
     if (unresolvedTranslations(companions)) { await uiAlert('英文译文未完整读取，请刷新重试后再备份'); return false; }
@@ -1891,9 +1891,10 @@
     for (const s of sessions.slice()) {
       if (Object.hasOwn(sessionMsgs, s.id)) throw Error('重复会话');
       sessionMsgs[s.id] = await loadChunk(s.id);
+      if (!s.cold) await verifyChat(s.id, sessionMsgs[s.id], hotChats.get(s.id)?.rev);
     }
     const attachments = await collectAttachments(Object.values(sessionMsgs).concat([moments.map(p => ({ imgs: momentImageIds(p) }))]), true);
-    if (start !== snapshot()) throw Error('会话已变化');
+    if (chatWrites.size || chatFault || start !== snapshot()) throw Error('会话已变化');
     if (currentId && JSON.stringify(sessionMsgs[currentId]) !== JSON.stringify(messages)) {
       await uiAlert('屏幕上的最新消息与本机记录不一致，未生成完整备份。请先复制保留最新对话，暂时不要刷新。');
       return false;
@@ -1948,6 +1949,7 @@
     const data = { app: 'islet-archive', version: 2, exportedAt: new Date().toISOString(), sessions: recs };
     downloadFile('islet-archive-' + dateStamp() + '.json', backupBlob(data, attachments));
     if (!(await uiConfirm('归档文件已开始下载。文件存好了吗？', { sub: '确认之后这 ' + picked.length + ' 块会从本机删除，只能靠这个文件找回。没把握就先不删，对话原样留着。', ok: '存好了，删除', cancel: '先不删', danger: true }))) { toast('没有删除，对话原样留着'); return; }
+    await flushChats();
     let removed = 0;
     for (const r of recs) {
       if (!sessions.includes(r.meta) || r.meta.id === currentId ||
@@ -1997,18 +1999,11 @@
     };
     r.readAsText(file);
   }
-  // 把一块写进本机：先试 localStorage（热块），放不下就进 IndexedDB（冷块）；读回核对过才算数。
+  // 导入时先写入数据库并核对，热块另外加载到内存。
   // 返回 'hot' / 'cold' / false。导入备份、导入归档共用——一块都不能静默丢掉
   async function storeChunkHot(x, msgs) {
-    const raw = JSON.stringify(msgs);
-    try { localStorage.setItem('islet_s_' + x.id, raw); if (localStorage.getItem('islet_s_' + x.id) === raw) { x.cold = 0; return 'hot'; } } catch (e) {}
-    localStorage.removeItem('islet_s_' + x.id);
-    try {
-      await idbPut('chunks', { id: x.id, msgs });
-      const back = await idbGet('chunks', x.id);
-      if (back && Array.isArray(back.msgs) && JSON.stringify(back.msgs) === raw) { x.cold = 1; return 'cold'; }
-    } catch (e) {}
-    return false;
+    try { await stageChat(x.id, msgs); x.cold = 0; return 'hot'; }
+    catch { return false; }
   }
   async function storeChunkCold(x, msgs) {
     try {
@@ -2016,7 +2011,7 @@
       const back = await idbGet('chunks', x.id);
       if (back && Array.isArray(back.msgs) && JSON.stringify(back.msgs) === JSON.stringify(msgs)) { x.cold = 1; return 'cold'; }
     } catch (e) {}
-    return storeChunkHot(x, msgs);   // 大仓库写不进去（极少见），退回 localStorage 试试
+    return false;
   }
   /* 导入备份：确认后先自动导出一份当前数据；新块写进新的存储位置并逐块读回核对，
    * 全部通过才替换日记、写角色和索引（提交点），之后才删旧块和没人用的旧附件。
@@ -2056,7 +2051,7 @@
           data.companions.forEach(c => (c.epis || []).forEach(e => { if (e && e.sid && remap[e.sid]) e.sid = remap[e.sid]; }));
           if (data.currentId && remap[data.currentId]) data.currentId = remap[data.currentId];
         }
-        // 每个角色最新的几块进 localStorage，其余进 IndexedDB，逐块读回核对
+        // 每个角色最新的一块同时加载到内存
         const byC = {}; const lost = [];
         idx.forEach(x => { const k = x.companionId || ''; (byC[k] = byC[k] || []).push(x); });
         for (const list of Object.values(byC)) {
@@ -2175,8 +2170,9 @@
         ((raw !== null || idx.length) && !roles.length) ||
         roles.some(c => !c?.id) || idx.some(x => !x?.id) ||
         new Set(idx.map(x => x.id)).size !== idx.length) throw Error();
-    for (const x of idx) if (!x.cold) loadSessionMsgs(x.id, x);
+
     if (!roles.length && (await storageRequest('chunks', 'count') || await storageRequest('diaries', 'count'))) throw Error();
+    await prepareChatStore(idx);
   }
   window.onload = async () => {
     if (!await claimIsland()) return pauseIsland('小岛正在另一页使用或无法取得写入锁。请关闭其他小岛页面后重试。');
@@ -2200,7 +2196,7 @@
     if (activeCompanionId) {
       applyCompanionModel(activeCompanionId);
       const last = riverChunks(activeCompanionId).slice(-1)[0];   // 永远站在河的末端
-      if (last && last.cold) createSession(activeCompanionId);   // 末端那块在 IndexedDB 里：开一块新的接上，别对着空的 localStorage 写
+      if (last && last.cold) createSession(activeCompanionId);   // 末块已封存，另开一块接上
       else if (last && last.id !== currentId) { currentId = last.id; localStorage.setItem('islet_cur', currentId); messages = loadSessionMsgs(currentId); }
     }
 
@@ -2209,7 +2205,7 @@
     fetchModels();
     companions.forEach(c => scheduleDiaryCatchup(c.id));
     setTimeout(() => { memSyncAll(); memDeliverNotes(); companions.forEach(c => memRefreshOwn(c.id)); }, 3000);
-    companions.forEach(c => rebalanceChunks(c.id).catch(() => {}));   // 老块挪进 IndexedDB，给 localStorage 腾地方
+    companions.forEach(c => rebalanceChunks(c.id).catch(() => {}));   // 旧块不再常驻内存
 
     // 代码块复制（事件委托）
     $('chat').addEventListener('click', e => {
@@ -2228,7 +2224,7 @@
         const last = +(localStorage.getItem('islet_quota_nag') || 0);
         if (pct > 85 && Date.now() - last > 864e5) {
           localStorage.setItem('islet_quota_nag', String(Date.now()));
-          if (await uiConfirm('本地存储已用约 ' + Math.round(pct) + '%，现在导出一份备份吗？', { sub: '旧对话会自动挪进本机数据库，这只是提醒你留一份备份。', ok: '导出备份', cancel: '以后再说' })) exportBackup();
+          if (await uiConfirm('本地存储已用约 ' + Math.round(pct) + '%，现在导出一份备份吗？', { sub: '聊天已存入本机数据库，请保留一份独立备份。', ok: '导出备份', cancel: '以后再说' })) exportBackup();
         }
       } catch (e) {}
     }, 1500);
@@ -2255,14 +2251,196 @@
       throw Error('对话缺失或条数不符');
     return rows;
   }
+  // 活跃块用内存快照同步读取，所有消息正文以 chunks 为准。
+  const chatLayoutKey = 'islet_chat_layout';
+  const pendingPrefix = 'islet_chat_pending:';
+  const hotChats = new Map(), chatWrites = new Map();
+  let chatFault = false, frozenChats = 0;
+  function chatFailure() {
+    chatFault = true;
+    const el = document.getElementById('chat-storage-error') || document.createElement('div');
+    el.id = 'chat-storage-error';
+    el.style.cssText = 'position:fixed;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#932d27;color:white;z-index:99999';
+    el.textContent = '对话写入未确认。请先复制最新消息，暂停发送，勿清除网站数据。';
+    document.body.appendChild(el);
+  }
+  async function verifyChat(id, msgs, rev) {
+    const back = await idbGet('chunks', id);
+    if (!back || back.rev !== rev || JSON.stringify(back.msgs) !== JSON.stringify(msgs))
+      throw Error('对话写入核对失败');
+  }
+  async function stageChat(id, msgs) {
+    const rev = crypto.randomUUID();
+    await idbPut('chunks', { id, msgs, rev });
+    await verifyChat(id, msgs, rev);
+    hotChats.set(id, { raw: JSON.stringify(msgs), rev });
+  }
+  async function chatDigest(raw) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+    return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  // 根据唯一版本号重放尚未确认的增量。已提交但未清日志时不会重复追加。
+  async function resumeChat(x) {
+    const key = pendingPrefix + x.id;
+    const log = JSON.parse(localStorage.getItem(key) || '[]');
+    let rec = await idbGet('chunks', x.id);
+    if (!rec && log[0]?.from === null) rec = { id: x.id, msgs: [], rev: null };
+    if (!rec || !Array.isArray(rec.msgs)) throw Error('找不到聊天块');
+    if (!Array.isArray(log)) throw Error('待写记录损坏');
+    if (log.length) {
+      const prior = rec.rev === null ? null : { rev: rec.rev, raw: JSON.stringify(rec.msgs) };
+      const done = log.findIndex(p => p.to === rec.rev);
+      for (const patch of log.slice(done + 1)) {
+        if (rec.rev !== patch.from || rec.msgs.length !== patch.before) throw Error('待写入版本冲突');
+        rec.msgs.splice(patch.at, patch.drop, ...patch.rows);
+        rec.rev = patch.to;
+      }
+      if (done !== log.length - 1) await commitChat(x.id, prior, rec.msgs, rec.rev);
+      await verifyChat(x.id, rec.msgs, rec.rev);
+      x.count = rec.msgs.length;
+      if (rec.msgs[0]?.ts) x.first = rec.msgs[0].ts;
+    }
+    checkedMessages(rec.msgs, x);
+    if (!x.cold && !rec.rev) throw Error('缺失活跃块版本');
+    if (!x.cold) hotChats.set(x.id, { raw: JSON.stringify(rec.msgs), rev: rec.rev });
+    return log.length > 0;
+  }
+
+  async function prepareChatStore(idx) {
+    const initial = localStorage.getItem('islet_idx');
+    const layout = JSON.parse(localStorage.getItem(chatLayoutKey) ?? 'null');
+    const active = idx.filter(x => !x.cold);
+    if (!layout) {
+      if (Object.keys(localStorage).some(k => k.startsWith(pendingPrefix))) throw Error('迁移状态缺失');
+      // 只有所有原块均核对成功才切换。失败时旧键仍是正本，下次重新复制。
+      const frozen = [];
+      for (const x of active) {
+        const key = 'islet_s_' + x.id, raw = localStorage.getItem(key);
+        const msgs = checkedMessages(raw === null && x.count === 0 ? [] : JSON.parse(raw), x);
+        const previous = await idbGet('chunks', x.id);
+        if (previous && JSON.stringify(previous.msgs) !== JSON.stringify(msgs))
+          throw Error('检测到另一版本的对话，请保留原数据');
+        await stageChat(x.id, msgs);
+        if (raw !== null) frozen.push({ id: x.id, hash: await chatDigest(raw), rev: hotChats.get(x.id).rev });
+      }
+      if (initial !== localStorage.getItem('islet_idx') ||
+          frozen.some(f => JSON.stringify(JSON.parse(localStorage.getItem('islet_s_' + f.id))) !== hotChats.get(f.id).raw))
+        throw Error('迁移期间原对话发生变化');
+      localStorage.setItem(chatLayoutKey, JSON.stringify({ version: 1, frozen }));
+      frozenChats = frozen.length;
+      return;
+    }
+    if (layout.version !== 1 || !Array.isArray(layout.frozen)) throw Error('存储版本不兼容');
+    const replayed = [];
+    for (const x of idx) {
+      if (x.cold && !localStorage.getItem(pendingPrefix + x.id)) continue;
+      if (await resumeChat(x)) replayed.push(x.id);
+    }
+    if (initial !== localStorage.getItem('islet_idx')) throw Error('会话索引发生变化');
+    if (Object.keys(localStorage).some(key => key.startsWith(pendingPrefix) &&
+        !idx.some(x => pendingPrefix + x.id === key))) throw Error('待保存会话缺少索引');
+    if (replayed.length) {
+      localStorage.setItem('islet_idx', JSON.stringify(idx));
+      for (const id of replayed) localStorage.removeItem(pendingPrefix + id);
+    }
+    // 仅后续启动才能清理迁移来源。旧页面写过的副本不能直接删除。
+    const clean = [];
+    for (const f of layout.frozen) {
+      const key = 'islet_s_' + f.id, raw = localStorage.getItem(key);
+      if (raw === null) continue;
+      const x = idx.find(s => s.id === f.id);
+      if (!x || await chatDigest(raw) !== f.hash) throw Error('旧副本发生变化');
+      const stored = await idbGet('chunks', f.id);
+      checkedMessages(stored?.msgs, x);
+      if (stored.rev === f.rev && JSON.stringify(stored.msgs) !== JSON.stringify(JSON.parse(raw)))
+        throw Error('迁移副本与原始内容不一致');
+      clean.push({ key, raw });
+    }
+    if (clean.some(({ key, raw }) => localStorage.getItem(key) !== raw)) throw Error('旧页面仍在写入');
+    for (const { key } of clean) localStorage.removeItem(key);
+    if (layout.frozen.length) localStorage.setItem(chatLayoutKey, JSON.stringify({ version: 1, frozen: [] }));
+  }
+
   function loadSessionMsgs(id, meta = sessions.find(x => x.id === id)) {
-    const raw = localStorage.getItem('islet_s_' + id);
-    return checkedMessages(raw === null && meta?.count === 0 ? [] : JSON.parse(raw), meta);
+    const entry = hotChats.get(id);
+    if (!entry) throw Error('活跃对话未就绪');
+    return checkedMessages(JSON.parse(entry.raw), meta);
+  }
+  function chatPatch(prev, rows) {
+    const old = prev ? JSON.parse(prev.raw) : [];
+    const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+    const n = Math.min(old.length, rows.length);
+    let at = 0, keep = 0;
+    while (at < n && equal(old[at], rows[at])) at++;
+    while (at + keep < n && equal(old[old.length-keep-1], rows[rows.length-keep-1])) keep++;
+    return { from: prev?.rev ?? null, to: crypto.randomUUID(), before: old.length,
+      at, drop: old.length - at - keep, rows: rows.slice(at, rows.length - keep) };
+  }
+  // 比对与更新放在同一事务，避免另一页面在二者之间写入。
+  async function commitChat(id, prev, rows, rev) {
+    const db = await idb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('chunks', 'readwrite');
+      const store = tx.objectStore('chunks');
+      const request = store.get(id);
+      const timer = setTimeout(() => {
+        try { tx.abort(); } catch {}
+        reject(Error('对话保存超时'));
+      }, 15000);
+      tx.oncomplete = () => { clearTimeout(timer); resolve(); };
+      tx.onabort = () => { clearTimeout(timer); reject(tx.error || Error('对话版本有冲突')); };
+      request.onsuccess = () => {
+        const prior = request.result;
+        if (prev ? (!prior || prior.rev !== prev.rev || JSON.stringify(prior.msgs) !== prev.raw) : !!prior) {
+          tx.abort(); return;
+        }
+        store.put({ id, msgs: rows, rev });
+      };
+    });
   }
   function saveSessionMsgs(id, msgs) {
-    return lsSet('islet_s_' + id, JSON.stringify(msgs));
+    if (chatFault) return false;
+    const prev = hotChats.get(id), raw = JSON.stringify(msgs);
+    if (prev?.raw === raw) return true;
+    const key = pendingPrefix + id;
+    try {
+      const rows = JSON.parse(raw), patch = chatPatch(prev, rows);
+      const log = JSON.parse(localStorage.getItem(key) || '[]');
+      log.push(patch);
+      localStorage.setItem(key, JSON.stringify(log));
+      hotChats.set(id, { raw, rev: patch.to });
+      const job = (chatWrites.get(id) || Promise.resolve()).then(async () => {
+        await commitChat(id, prev, rows, patch.to);
+        await verifyChat(id, rows, patch.to);
+        if (hotChats.get(id)?.rev === patch.to) {
+          const disk = JSON.parse(localStorage.getItem('islet_idx') || '[]').find(x => x.id === id);
+          if (disk?.count === rows.length) localStorage.removeItem(key);
+        }
+      });
+      chatWrites.set(id, job);
+      job.then(() => { if (chatWrites.get(id) === job) chatWrites.delete(id); }, chatFailure);
+      return true;
+    } catch { chatFailure(); return false; }
   }
-  function saveIndex() { return lsSet('islet_idx', JSON.stringify(sessions)); }
+  async function flushChats() {
+    while (chatWrites.size) await Promise.all(chatWrites.values());
+    if (chatFault) throw Error('仍有未确认的聊天记录');
+  }
+  function saveIndex() {
+    if (chatFault || !lsSet('islet_idx', JSON.stringify(sessions))) return false;
+    // 后台追加到非当前块时，索引更新晚于消息提交。
+    for (const [id, entry] of hotChats) {
+      if (chatWrites.has(id)) continue;
+      const key = pendingPrefix + id, raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const log = JSON.parse(raw);
+      if (log[log.length - 1]?.to === entry.rev &&
+          sessions.find(x => x.id === id)?.count === JSON.parse(entry.raw).length)
+        localStorage.removeItem(key);
+    }
+    return true;
+  }
 
   /* 对话分支：旧块没有 branchId，视为主线；分叉前缀复制到新块，不改写原记录。
    * 元数据随 sessions / companions 一起备份；角色记忆继续共用。 */
@@ -2433,7 +2611,7 @@
       const room = lastMain ? Math.max(0, CHUNK_MAX - oldLast.length) : 0;
       const intoLast = copy.slice(0, room), rest = copy.slice(room);
       const now = Date.now(), base = Math.max(now, lastMain ? (lastMain.first || 0) + 1 : 0);
-      // 放不下的部分开新块接在主线后面：先写入、读回核对；最后一块放 localStorage 好继续聊
+      // 放不下的部分开新块接在主线后面：先写入、读回核对；最后一块保留内存快照好继续聊
       for (let i = 0; i < rest.length; i += CHUNK_MAX) {
         const group = rest.slice(i, i + CHUNK_MAX), isLast = i + CHUNK_MAX >= rest.length;
         const meta = { id: genId(), title: '', companionId: cid, branchId: MAIN_BRANCH, branchName: branchName(cid, MAIN_BRANCH), first: base + i, updated: now, count: group.length, distilled: group.filter(m => m.role === 'user').length };
@@ -2497,7 +2675,7 @@
       const moving = companionChunks(cid).filter(s => branchOf(s) === bid);
       if (!moving.length) throw new Error('这条分支还没有聊天记录');
       const wasCurrent = cid === activeCompanionId && activeBranchFor(cid) === bid;
-      if (wasCurrent) saveCurrent();
+      if (wasCurrent && !saveCurrent()) return;
       const nc = { id: genId(), name, persona: '', mem: '', autoDistill: c.autoDistill !== false };
       if (c.model) nc.model = c.model;
       const names = Object.assign({}, c.branchNames); delete names[bid];
@@ -2589,10 +2767,9 @@
     }
   }
 
-  /* ---------- 一条河：每个角色一条不断的对话，底下按块存 ----------
-   * sessions 里的每一项是一「块」（≤ CHUNK_MAX 条），同一角色的块按 first 接成一条河，界面上看不到块的边界。
-   * 最新的 HOT_CHUNKS 块放 localStorage（同步读写），更早的块挪进 IndexedDB（不受 5MB 限制），滚到、搜到时按需加载。 */
-  const CHUNK_MAX = 500, HOT_CHUNKS = 1;   // 每个角色只把正在写的那一块留在 localStorage，其余都放 IndexedDB
+  /* 既有块保持原来的 id 和边界。新块以 200 条为换块阈值，当前轮对话允许跨过阈值。
+   * cold 只标记是否需要按需读取，所有块都已存入 IndexedDB。 */
+  const CHUNK_MAX = 200, HOT_CHUNKS = 1;
   function riverChunks(cid, bid = activeBranchFor(cid)) { return companionChunks(cid).filter(x => branchOf(x) === bid).sort((a, b) => ((a.first || a.updated || 0) - (b.first || b.updated || 0))); }
   function riverTotal(cid) { return riverChunks(cid).reduce((n, x) => n + (x.count || 0), 0); }
   async function loadChunk(id, expected) {
@@ -2769,11 +2946,20 @@
   }
   async function saveChunk(id, msgs) {
     const x = sessions.find(y => y.id === id);
-    if (x && x.cold) { await idbPut('chunks', { id, msgs }); return true; }
-    return lsSet('islet_s_' + id, JSON.stringify(msgs));
+    if (!x) return false;
+    if (x.cold) { await idbPut('chunks', { id, msgs }); return true; }
+    if (!saveSessionMsgs(id, msgs)) return false;
+    await chatWrites.get(id);
+    return true;
   }
-  async function removeChunkStore(id, strict = false) { localStorage.removeItem('islet_s_' + id); const job = idbDel('chunks', id); if (strict) await job; else await job.catch(() => {}); }
-  // 把该角色最新几块之外的热块挪进 IndexedDB
+  async function removeChunkStore(id, strict = false) {
+    await chatWrites.get(id);
+    hotChats.delete(id);
+    localStorage.removeItem(pendingPrefix + id);
+    localStorage.removeItem('islet_s_' + id);
+    const job = idbDel('chunks', id);
+    if (strict) await job; else await job.catch(() => {});
+  }
   const rebalanceJobs = new Map();
   function rebalanceChunks(cid) {
     if (rebalanceJobs.has(cid)) return rebalanceJobs.get(cid);
@@ -2783,29 +2969,17 @@
   }
   async function rebalanceChunksNow(cid) {
     const chunks = companionChunks(cid).sort((a, b) => (a.first || a.updated || 0) - (b.first || b.updated || 0));
-    let changed = false;
-    let moved = 0, kept = 0;
-    for (let i = 0; i < chunks.length - HOT_CHUNKS; i++) {
-      const x = chunks[i]; if (x.cold) continue;
-      if (x.id === currentId) continue;   // 正在聊的那块不动
-      const raw = localStorage.getItem('islet_s_' + x.id);
-      if (raw == null) continue;
-      let msgs; try { msgs = JSON.parse(raw); } catch (e) { kept++; continue; }
-      if (!Array.isArray(msgs) || (x.count != null && x.count !== msgs.length)) { kept++; continue; }
-      // 先写进 IndexedDB，读回来核对一字不差，才删 localStorage 里的那份；任何一步不对就原样留着
-      try {
-        await idbPut('chunks', { id: x.id, msgs });
-        const back = await idbGet('chunks', x.id);
-        if (!back || !Array.isArray(back.msgs) || JSON.stringify(back.msgs) !== JSON.stringify(msgs)) { kept++; continue; }
-      } catch (e) { kept++; continue; }
-      if (x.id === currentId || !sessions.includes(x) || localStorage.getItem('islet_s_' + x.id) !== raw) { kept++; continue; }
+    for (const x of chunks.slice(0, -HOT_CHUNKS)) {
+      if (x.cold || x.id === currentId) continue;
+      await chatWrites.get(x.id);
+      const entry = hotChats.get(x.id);
+      if (!entry || chatFault || localStorage.getItem(pendingPrefix + x.id)) continue;
+      await verifyChat(x.id, checkedMessages(JSON.parse(entry.raw), x), entry.rev);
+      if (x.id === currentId || !sessions.includes(x) || hotChats.get(x.id) !== entry) continue;
       x.cold = 1;
-      if (!saveIndex()) { x.cold = 0; kept++; continue; }   // 索引存不下时，热副本也保留。
-      localStorage.removeItem('islet_s_' + x.id);
-      moved++; changed = true;
+      if (saveIndex()) hotChats.delete(x.id);
+      else x.cold = 0;
     }
-    if (changed) { saveIndex(); if ($('setup-overlay').classList.contains('show')) updateStoreMeter(); }
-    return { moved, kept };
   }
   // Serialize writes to an old chunk, including reactions, to avoid overwriting a late reply.
   const chunkWriteJobs = new Map();
@@ -2821,7 +2995,7 @@
   // 当前块写满了：封块、开新块。界面上什么都不变，下一条消息落进新块
   function rolloverChunk() {
     const cid = activeCompanionId;
-    saveCurrent();
+    if (!saveCurrent()) throw Error('旧会话保存失败');
     const id = createSession(cid);
     _tailCache = { key: '', msgs: [] };
     rebalanceChunks(cid).catch(() => {});
@@ -3019,7 +3193,7 @@
     activeCompanionId = cid;
     localStorage.setItem('islet_active_companion', cid);
     applyCompanionModel(cid);
-    // 最新一块在 IndexedDB 里（归档/导入后可能出现）：localStorage 读不到它，直接开一块新的接在后面；旧块往上划照样能看
+    // 切到已经封存的分支时，另开一块续写，旧记录仍可上滑查看
     if (recent) { currentId = last.id; localStorage.setItem('islet_cur', currentId); messages = recent; }
     else createSession(cid);
     scheduleDiaryCatchup(cid);
@@ -3255,7 +3429,7 @@
     const c = companions.find(x => x.id === id);
     if (!(await uiConfirm('删除角色「' + (c ? c.name : '') + '」？', { sub: 'TA 的人设、记忆、私密日记和所有对话都会一并删除，不可恢复。', ok: '删除', danger: true }))) return;
     const removedMsgs = [];
-    try { for (const x of sessions.filter(y => y.companionId === id)) removedMsgs.push(...await loadChunk(x.id)); }
+    try { await flushChats(); for (const x of sessions.filter(y => y.companionId === id)) removedMsgs.push(...await loadChunk(x.id)); }
     catch { return; }
     if (c?.bittersweet && !await hillStop(c)) return;
     if (c) diaryDeleted.add(c);
@@ -3312,7 +3486,7 @@
     const bid = activeBranchFor(cid);
     sessions.push({ id, title: '', updated: now, first: now, companionId: cid, branchId: bid, branchName: branchName(cid, bid), count: 0, distilled: 0 });
     currentId = id; messages = [];
-    saveIndex(); saveSessionMsgs(id, []);
+    if (!saveSessionMsgs(id, []) || !saveIndex()) { chatFailure(); throw Error('新会话创建失败'); }
     localStorage.setItem('islet_cur', id);
     return id;
   }
@@ -3337,7 +3511,7 @@
       s.updated = Date.now();
       s.count = messages.length;
       if (messages.length && messages[0].ts) s.first = messages[0].ts;
-      saveIndex();
+      if (!saveIndex()) { chatFailure(); return false; }
       renderTokenBar();
       if ($('drawer-overlay').classList.contains('show')) renderDrawerCompanions();
     }
@@ -4007,9 +4181,10 @@
         const m = old[idx];
         if (!m || m.role !== 'assistant' || m.ts !== expected.ts || m.reactId !== expected.reactId || m.content !== expected.content || m.react !== expected.react) throw new Error('这条回复已改变，请刷新后再试');
         const next = nextReaction(m, emoji), copy = old.slice(); copy[idx] = next;
-        // Current hot chunk writes synchronously, then update the live object. Cold chunks are read back before success.
+        // Wait for the verified write before updating the displayed reaction.
         if (live || !s.cold) {
-          if (!lsSet('islet_s_' + sid, JSON.stringify(copy))) throw new Error('表情未保存');
+          if (!saveSessionMsgs(sid, copy)) throw new Error('表情未保存');
+          await chatWrites.get(sid);
         } else {
           if (!await saveChunk(sid, copy)) throw new Error('表情未保存');
           const back = await loadChunk(sid);
@@ -4948,8 +5123,11 @@
             ...(n.lab && typeof n.chart === 'string' && n.chart.length <= 500000 && /^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(n.chart) ? {labChart:n.chart} : {}), ts: shownAt,
             time: sameDay ? hm : (wd.getMonth() + 1) + '/' + wd.getDate() + ' ' + hm, model: companionModel(c), freeNote: n.id, noteAt: n.at });
         }
-        saveCurrent();
-        const back = loadSessionMsgs(currentId);
+        const noteSid = currentId;
+        if (!saveCurrent()) return;
+        await flushChats();
+        if (currentId !== noteSid) return;
+        const back = loadSessionMsgs(noteSid);
         if (!fresh.every(n => back.some(m => m.freeNote === n.id && (!n.chart || m.labChart === n.chart)))) { messages = back; renderAll(); return; }   // 没存住：不确认，下次再来
         localStorage.setItem('islet_notes_seen_' + c.id, JSON.stringify([...seen, ...fresh.map(n => n.id)].slice(-200)));
         renderAll(); scrollToBottom(true);
@@ -7326,7 +7504,7 @@
 
   let savingUploads = false;
   async function sendMessage() {
-    if (branchBusy || reactionBusy || savingUploads) return;
+    if (branchBusy || reactionBusy || savingUploads || chatFault) return;
     const input = $('msg-input');
     const text = input.value.trim();
     if (!text && !pendingImgs.length && !pendingDocs.length) return;
@@ -7389,8 +7567,7 @@
     addUser(text, t, messages.length - 1, msg.imgs, msg.files);
     const _lr = $('chat').lastElementChild; if (_lr) { _lr.dataset.midx = messages.length - 1; _lr.dataset.sid = currentId; markMomentRow(_lr, msg.moments); }
     if (!renderFrom) { renderFrom = { sid: currentId, idx: 0 }; renderFirstTs = ts; }
-    saveCurrent();
-    generateAssistant([], wlTake(currentId));
+    if (saveCurrent()) generateAssistant([], wlTake(currentId));
   }
 
   async function generateAssistant(previousCacheUsage = [], slate = []) {
@@ -7524,6 +7701,7 @@
       if (sid === currentId) {
         messages.push(msg);
         saved = saveCurrent();
+        if (saved) saved = await flushChats().then(() => true, () => false);
         if (saved) attachReplyReactions(h.row, msg);
       } else {
         saved = await appendToChunk(sid, msg).catch(() => false);
@@ -7592,6 +7770,7 @@
     if (sid === currentId) {
       last.content = contentText;
       saved = saveCurrent();
+      if (saved) saved = await flushChats().then(() => true, () => false);
       if (saved) attachReplyReactions(h.row, last);
     } else {
       saved = await updateLastInChunk(sid, contentText, { cacheUsage: last.cacheUsage, ...(continued ? { providerName: last.providerName, generationId: last.generationId, model: last.model, reqModel: last.reqModel } : {}) }).catch(() => false);
@@ -9917,17 +10096,6 @@
     try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k) || '').length) * 2; } } catch (e) {}
     return n;
   }
-  function lsUsedBytes() { let n = 0; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += (k.length + (localStorage.getItem(k) || '').length) * 2; } return n; }
-  async function freeUpSpace() {
-    const btn = $('free-space-btn'); if (btn) { btn.disabled = true; btn.textContent = '正在挪…'; }
-    const before = lsUsedBytes(); let moved = 0, kept = 0;
-    for (const c of companions) { const r = await rebalanceChunks(c.id).catch(() => null); if (r) { moved += r.moved; kept += r.kept; } }
-    const freed = Math.max(0, before - lsUsedBytes());
-    const f = n => n < 1048576 ? Math.round(n / 1024) + 'K' : (n / 1048576).toFixed(2) + 'M';
-    updateStoreMeter();
-    if (btn) { btn.disabled = false; btn.textContent = '腾空间：把旧对话挪进大仓库'; }
-    uiAlert(moved ? `挪好了，腾出 ${f(freed)}` : '没有可以挪的了', { sub: (moved ? `挪了 ${moved} 块旧对话进 IndexedDB，每块都读回来核对过才删的本地副本。` : '每个角色只剩正在聊的那一块在本地，已经是最省的状态。') + (kept ? `\n有 ${kept} 块核对没通过，原样留在本地，没有动。` : '') });
-  }
   function updateStoreMeter() {
     const el = $('store-meter');
     if (!el) return;
@@ -9935,7 +10103,8 @@
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i), v = localStorage.getItem(k) || '';
       const b = (k.length + v.length) * 2; used += b;
-      if (k.startsWith('islet_s_')) buckets['会话'] += b;
+      if (k.startsWith('islet_s_')) buckets['旧副本'] = (buckets['旧副本'] || 0) + b;
+      else if (k.startsWith(pendingPrefix)) buckets['会话'] += b;
       else if (k === 'islet_companions' || k === 'islet_about' || k === 'islet_about_hist' || k.startsWith('islet_memblob_')) buckets['记忆与角色'] += b;
       else if (k === 'islet_quotes') buckets['名场面'] += b;
       else buckets['其他'] += b;
@@ -9945,9 +10114,10 @@
     const f = n => n < 1048576 ? Math.round(n / 1024) + 'K' : (n / 1048576).toFixed(2) + 'M';
     const parts = Object.entries(buckets).filter(([, v]) => v > 0).map(([n, v]) => n + ' ' + f(v)).join(' · ');
     const translated = translationIds.size;
-    el.innerHTML = '本地存储约已用 ' + f(used) + ' / ~5M（' + parts + '）'
-      + (translated ? ' · 英文译文已单独存入 IndexedDB' : '')
-      + (pct > 75 ? ' · <span style="color:var(--danger)">空间偏紧，建议备份后「归档旧对话」</span>' : '')
+    el.innerHTML = 'localStorage 约已用 ' + f(used) + ' / ~5M（' + parts + '）'
+      + '<div>聊天记录已存入 IndexedDB' + (translated ? '，含英文译文' : '') + '</div>'
+      + (frozenChats ? '<div>旧副本暂时保留，下次打开核对通过后自动释放。</div>' : '')
+      + (pct > 75 ? ' · <span style="color:var(--danger)">空间偏紧，建议导出备份</span>' : '')
       + '<div class="store-bar"><div class="store-fill" style="width:' + pct.toFixed(1) + '%"></div></div>'
       + '<div>持久存储：<span data-persistence aria-live="polite">查询中…</span></div>';
     showPersistenceStatus(el.querySelector('[data-persistence]'));
