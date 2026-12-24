@@ -947,7 +947,22 @@
   applyTheme();
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (themeMode === 'auto') applyTheme(); });
   // 请求持久存储：降低 iOS 长时间不用时自动清空本地数据的风险（主屏幕启动时最有效）
-  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  const persistenceRequest = (async () => {
+    try { await navigator.storage?.persist?.(); }
+    catch { /* 申请失败时，仍以查询结果为准。 */ }
+  })();
+
+  async function showPersistenceStatus(el) {
+    await persistenceRequest;
+    try {
+      const storage = navigator.storage;
+      if (typeof storage?.persisted !== 'function') {
+        el.textContent = '浏览器不支持查询';
+        return;
+      }
+      el.textContent = await storage.persisted() ? '已开启' : '未开启';
+    } catch { el.textContent = '查询失败'; }
+  }
 
   /* ---------- 图片：IndexedDB 存 Blob，消息只存引用 id ---------- */
   let _dbP = null;
@@ -9749,7 +9764,9 @@
     el.innerHTML = '本地存储约已用 ' + f(used) + ' / ~5M（' + parts + '）'
       + (translated ? ' · 英文译文已单独存入 IndexedDB' : '')
       + (pct > 75 ? ' · <span style="color:var(--danger)">空间偏紧，建议备份后「归档旧对话」</span>' : '')
-      + '<div class="store-bar"><div class="store-fill" style="width:' + pct.toFixed(1) + '%"></div></div>';
+      + '<div class="store-bar"><div class="store-fill" style="width:' + pct.toFixed(1) + '%"></div></div>'
+      + '<div>持久存储：<span data-persistence aria-live="polite">查询中…</span></div>';
+    showPersistenceStatus(el.querySelector('[data-persistence]'));
   }
 
   /* ---------- 工具 ---------- */
