@@ -980,9 +980,21 @@
       if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, opts);
     });
   }
+  function trackConnection(db, owner) {
+    const reset = () => { if (_dbP === owner) _dbP = null; };
+    db.onclose = reset;
+    db.onversionchange = () => { reset(); db.close(); };
+  }
   function idb() {
     if (!_dbP) _dbP = new Promise((res, rej) => {
-      const fail = err => { _dbP = null; rej(err); };
+      let ended = false;
+      const timer = setTimeout(() => fail(Error('数据库打开超时')), 12000);
+      const fail = err => { if (!ended) { ended = true; clearTimeout(timer); _dbP = null; rej(err); } };
+      const ready = db => {
+        if (ended) { db.close(); return; }
+        ended = true; clearTimeout(timer);
+        trackConnection(db, _dbP); res(db);
+      };
       // 不写死版本号：先打开浏览器里现有的版本，避免旧页面尝试降级数据库而报 VersionError。
       const req = indexedDB.open(IDB_NAME);
       req.onupgradeneeded = () => ensureIdbStores(req.result);
@@ -990,8 +1002,7 @@
         const db = req.result;
         const missing = IDB_STORES.filter(([name]) => !db.objectStoreNames.contains(name));
         if (!missing.length) {
-          db.onversionchange = () => { db.close(); _dbP = null; };
-          res(db);
+          ready(db);
           return;
         }
 
@@ -1002,8 +1013,7 @@
         upgrade.onupgradeneeded = () => ensureIdbStores(upgrade.result);
         upgrade.onsuccess = () => {
           const upgradedDb = upgrade.result;
-          upgradedDb.onversionchange = () => { upgradedDb.close(); _dbP = null; };
-          res(upgradedDb);
+          ready(upgradedDb);
         };
         upgrade.onerror = () => fail(upgrade.error);
         upgrade.onblocked = () => fail(new Error('数据库正在被另一个页面占用，请关闭其他前端页面后重试'));
@@ -1013,14 +1023,38 @@
     });
     return _dbP;
   }
-  function imgPut(rec) { return idb().then(db => new Promise((res, rej) => { const tx = db.transaction('imgs', 'readwrite'); tx.objectStore('imgs').put(rec); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); })); }
-  function imgGet(id) { return idb().then(db => new Promise((res, rej) => { const r = db.transaction('imgs').objectStore('imgs').get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); })); }
-  function filePut(rec) { return idb().then(db => new Promise((res, rej) => { const tx = db.transaction('files', 'readwrite'); tx.objectStore('files').put(rec); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); })); }
-  function fileGet(id) { return idb().then(db => new Promise((res, rej) => { const r = db.transaction('files').objectStore('files').get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); })); }
-  function idbPut(store, rec) { return idb().then(db => new Promise((res, rej) => { const tx = db.transaction(store, 'readwrite'); tx.objectStore(store).put(rec); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); })); }
-  function idbGet(store, id) { return idb().then(db => new Promise((res, rej) => { const r = db.transaction(store).objectStore(store).get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => rej(r.error); })); }
-  function idbDel(store, id) { return idb().then(db => new Promise((res, rej) => { const tx = db.transaction(store, 'readwrite'); tx.objectStore(store).delete(id); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); })); }
-  function idbClear(store) { return idb().then(db => new Promise((res, rej) => { const tx = db.transaction(store, 'readwrite'); tx.objectStore(store).clear(); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); })); }
+  // 只重试只读事务。写入超时后结果不确定，不能盲目重放。
+  async function storageRequest(store, method, arg, retry = true) {
+    const read = method === 'get' || method === 'getAll' || method === 'count';
+    const owner = idb(), db = await owner;
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(store, read ? 'readonly' : 'readwrite');
+        const req = tx.objectStore(store)[method](...(arg === undefined ? [] : [arg]));
+        const timer = setTimeout(() => {
+          try { tx.abort(); } catch {}
+          reject(Error('本机数据库操作超时'));
+        }, 15000);
+        tx.oncomplete = () => { clearTimeout(timer); resolve(req.result); };
+        tx.onabort = () => { clearTimeout(timer); reject(tx.error || Error('本机数据库操作中止')); };
+      });
+    } catch (err) {
+      if (['InvalidStateError', 'UnknownError', 'AbortError'].includes(err.name) || err.message === '本机数据库操作超时') {
+        if (_dbP === owner) _dbP = null;
+        db.close();
+        if (read && retry) return storageRequest(store, method, arg, false);
+      }
+      throw err;
+    }
+  }
+  function idbGet(store, id) { return storageRequest(store, 'get', id); }
+  function idbPut(store, rec) { return storageRequest(store, 'put', rec); }
+  function idbDel(store, id) { return storageRequest(store, 'delete', id); }
+  function idbClear(store) { return storageRequest(store, 'clear'); }
+  function imgPut(rec) { return idbPut('imgs', rec); }
+  function imgGet(id) { return idbGet('imgs', id); }
+  function filePut(rec) { return idbPut('files', rec); }
+  function fileGet(id) { return idbGet('files', id); }
   // 先删消息并保存，再清理附件。分支共用图片 / 文件，仍被其他消息引用的附件要保留。
   async function purgeAttachments(msgs) {
     const imgs = new Set(), files = new Set();
@@ -1042,21 +1076,80 @@
     } catch (e) { /* 读写失败时保留附件，下次删除时再清理。 */ }
   }
   // 备份/归档时把附件也带上：图片转 dataURL、文件带全文，按 id 去重
-  async function collectAttachments(msgLists) {
-    const imgs = {}, files = {};
-    for (const msgs of msgLists) for (const m of (msgs || [])) {
-      for (const id of (m.imgs || [])) if (!imgs[id]) { const rec = await imgGet(id).catch(() => null); if (rec && rec.blob) imgs[id] = await blobToDataURL(rec.blob); }
-      for (const f of (m.files || [])) if (f && f.id && !files[f.id]) { const rec = await fileGet(f.id).catch(() => null); if (rec) files[f.id] = { name: rec.name, text: rec.text }; }
+  function attachmentIds(lists) {
+    const imgs = new Set(), files = new Set();
+    for (const rows of lists) for (const m of rows) {
+      for (const id of m.imgs || []) imgs.add(id);
+      for (const f of m.files || []) if (f?.id) files.add(f.id);
     }
     return { imgs, files };
+  }
+  async function collectAttachments(lists, asBlobs = false) {
+    const refs = attachmentIds(lists), imgs = Object.create(null), files = Object.create(null);
+    for (const id of refs.imgs) {
+      const rec = await imgGet(id);
+      if (!rec?.blob?.size) throw Error('图片缺失');
+      const url = await blobToDataURL(rec.blob);
+      imgs[id] = asBlobs ? new Blob([JSON.stringify(url)]) : url;
+    }
+    for (const id of refs.files) {
+      const rec = await fileGet(id);
+      if (typeof rec?.text !== 'string') throw Error('附件缺失');
+      const file = { name: rec.name, text: rec.text };
+      files[id] = asBlobs ? new Blob([JSON.stringify(file)]) : file;
+    }
+    return { imgs, files };
+  }
+  // 保持原 JSON 格式，逐个拼接附件，避免再生成含所有图片的超长字符串。
+  function backupBlob(data, attachments) {
+    const parts = [JSON.stringify(data).slice(0, -1), ',"attachments":{'];
+    for (const kind of ['imgs', 'files']) {
+      if (kind === 'files') parts.push(',');
+      parts.push(JSON.stringify(kind), ':{');
+      let first = true;
+      for (const [id, body] of Object.entries(attachments[kind])) {
+        if (!first) parts.push(',');
+        parts.push(JSON.stringify(id), ':', body);
+        first = false;
+      }
+      parts.push('}');
+    }
+    return new Blob([...parts, '}}'], { type: 'application/json' });
+  }
+  function checkBackupRecords(data, archive = false) {
+    const ids = new Set(), lists = [];
+    for (const record of data.sessions) {
+      const x = archive ? record.meta : record;
+      if (!x?.id || ids.has(x.id)) throw Error('会话索引异常');
+      ids.add(x.id);
+      lists.push(checkedMessages(archive ? record.msgs : data.sessionMsgs?.[x.id], x));
+    }
+    if (data.version >= 2) {
+      lists.push((data.moments || []).map(p => ({ imgs: momentImageIds(p) })));
+      const refs = attachmentIds(lists);
+      for (const id of refs.imgs) if (!data.attachments?.imgs?.[id]) throw Error('缺少图片');
+      for (const id of refs.files) if (typeof data.attachments?.files?.[id]?.text !== 'string') throw Error('缺少文件');
+    }
   }
   async function restoreAttachments(att) {
     if (!att) return;
     for (const [id, url] of Object.entries(att.imgs || {})) {
-      try { const blob = await (await fetch(url)).blob(); await imgPut({ id, blob, created: Date.now() }); } catch (e) {}
+      if (typeof url !== 'string' || !url.startsWith('data:')) throw Error('图片格式无效');
+      const old = await imgGet(id);
+      if (!old) {
+        const blob = await (await fetch(url)).blob();
+        if (!blob.size) throw Error('空图片');
+        await imgPut({ id, blob, created: Date.now() });
+      }
+      const back = old || await imgGet(id);
+      if (!back?.blob || await blobToDataURL(back.blob) !== url) throw Error('图片冲突或未能完整写入');
     }
     for (const [id, f] of Object.entries(att.files || {})) {
-      try { await filePut({ id, name: f.name, text: f.text, created: Date.now() }); } catch (e) {}
+      if (typeof f?.text !== 'string') throw Error('文件格式无效');
+      const old = await fileGet(id);
+      if (!old) await filePut({ id, name: f.name, text: f.text, created: Date.now() });
+      const back = old || await fileGet(id);
+      if (back?.text !== f.text || back.name !== f.name) throw Error('文件冲突或未能完整写入');
     }
   }
 
@@ -1782,15 +1875,32 @@
   }
   function dateStamp(d) { d = d || new Date(); const pad = n => String(n).padStart(2, '0'); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()); }
   async function exportBackup() {
+    try { return await buildBackup(); }
+    catch (err) {
+      await uiAlert('备份未完成，未更新备份时间', { sub: '对话、图片或文件未完整读取，或数据在导出时发生变化。请保留已有备份，稍后重试。' });
+      return false;
+    }
+  }
+  async function buildBackup() {
+    const snapshot = () => JSON.stringify([sessions, moments, currentId]);
+    const start = snapshot();
     if (unresolvedTranslations(companions)) { await uiAlert('英文译文未完整读取，请刷新重试后再备份'); return false; }
     let diaries;
     try { diaries = await allDiaries(); } catch (e) { await uiAlert('日记未能完整读取，本次备份没有生成，请重试'); return false; }
-    const sessionMsgs = {};
-    for (const s of sessions) sessionMsgs[s.id] = await loadChunk(s.id);   // 冷块在 IndexedDB 里，一并读出
-    const attachments = await collectAttachments(Object.values(sessionMsgs).concat([moments.map(p => ({ imgs: momentImageIds(p) }))]));   // v2 起带图片与文件；动态的图也带上
+    const sessionMsgs = Object.create(null);
+    for (const s of sessions.slice()) {
+      if (Object.hasOwn(sessionMsgs, s.id)) throw Error('重复会话');
+      sessionMsgs[s.id] = await loadChunk(s.id);
+    }
+    const attachments = await collectAttachments(Object.values(sessionMsgs).concat([moments.map(p => ({ imgs: momentImageIds(p) }))]), true);
+    if (start !== snapshot()) throw Error('会话已变化');
+    if (currentId && JSON.stringify(sessionMsgs[currentId]) !== JSON.stringify(messages)) {
+      await uiAlert('屏幕上的最新消息与本机记录不一致，未生成完整备份。请先复制保留最新对话，暂时不要刷新。');
+      return false;
+    }
     const data = {
       app: 'islet', version: 2, exportedAt: new Date().toISOString(),
-      companions, sessions, sessionMsgs, attachments, diaries, moments,
+      companions, sessions, sessionMsgs, diaries, moments,
       quotes, quotePeople, habits, arena: loadArenaLog(),
       about: localStorage.getItem('islet_about') || '',
       activeCompanionId: localStorage.getItem('islet_active_companion') || '',
@@ -1808,7 +1918,7 @@
       },
       // 刻意不包含 API Key 和 Notion 钥匙：备份文件可能被分享或云同步，key 不应跟着走
     };
-    downloadFile('islet-backup-' + dateStamp() + '.json', JSON.stringify(data));
+    downloadFile('islet-backup-' + dateStamp() + '.json', backupBlob(data, attachments));
     try { localStorage.setItem('islet_last_backup', String(Date.now())); } catch (e) {}
     updateBackupHint();
     return true;
@@ -1817,6 +1927,10 @@
   // 河的模型下「一块」是某个角色对话里连续的一段；删掉中间或末尾的块，河只是变短，界面照常。
   // 正在写的那块（currentId）永远不动；别的角色最新一块被归档后，下次进入会自动开一块新的。
   async function archiveOldSessions() {
+    try { await archiveVerifiedSessions(); }
+    catch { await uiAlert('归档未完成，请保留备份并检查本机数据'); }
+  }
+  async function archiveVerifiedSessions() {
     const ans = await uiPrompt('把多少天没动过的对话归档？', '90', { sub: '先导出成文件；你确认文件存好了，才从本机删除。当前正在聊的这块不动。', ok: '下一步' });
     if (ans == null) return;
     const days = parseInt(ans, 10);
@@ -1829,16 +1943,19 @@
     if (!(await uiConfirm('将归档 ' + picked.length + ' 块旧对话，共 ' + total + ' 条', { sub: '涉及：' + names.join('、') + '。先导出成文件，再问你一次要不要删。', ok: '导出归档文件' }))) return;
     const recs = [];
     for (const s of picked) recs.push({ meta: s, msgs: await loadChunk(s.id) });
-    const bad = recs.filter(r => (r.meta.count || 0) > 0 && !r.msgs.length);   // 索引说有内容、仓里却读不出：这块不能删，先留着
-    const attachments = await collectAttachments(recs.map(r => r.msgs));
-    const data = { app: 'islet-archive', version: 2, exportedAt: new Date().toISOString(), sessions: recs, attachments };
-    downloadFile('islet-archive-' + dateStamp() + '.json', JSON.stringify(data));
+    const bad = [];
+    const attachments = await collectAttachments(recs.map(r => r.msgs), true);
+    const data = { app: 'islet-archive', version: 2, exportedAt: new Date().toISOString(), sessions: recs };
+    downloadFile('islet-archive-' + dateStamp() + '.json', backupBlob(data, attachments));
     if (!(await uiConfirm('归档文件已开始下载。文件存好了吗？', { sub: '确认之后这 ' + picked.length + ' 块会从本机删除，只能靠这个文件找回。没把握就先不删，对话原样留着。', ok: '存好了，删除', cancel: '先不删', danger: true }))) { toast('没有删除，对话原样留着'); return; }
     let removed = 0;
     for (const r of recs) {
-      if (bad.includes(r)) continue;
-      await removeChunkStore(r.meta.id);
+      if (!sessions.includes(r.meta) || r.meta.id === currentId ||
+          JSON.stringify(await loadChunk(r.meta.id)) !== JSON.stringify(r.msgs)) { bad.push(r); continue; }
+      const previous = sessions;
       sessions = sessions.filter(s => s.id !== r.meta.id);
+      if (!saveIndex()) { sessions = previous; throw Error('归档索引写入失败'); }
+      await removeChunkStore(r.meta.id);
       await purgeAttachments(r.msgs);
       removed++;
     }
@@ -1846,7 +1963,7 @@
     _tailCache = { key: '', msgs: [] };
     if (picked.some(s => s.companionId === activeCompanionId)) { enterCompanion(activeCompanionId); renderAll(); }
     renderDrawerCompanions(); updateStoreMeter();
-    uiAlert('已归档 ' + removed + ' 块对话', { sub: '归档文件请妥善保存，想找回时在设置里「导入归档」。' + (bad.length ? '\n有 ' + bad.length + ' 块在本机读不出内容，没有删。' : '') });
+    uiAlert('已归档 ' + removed + ' 块对话', { sub: '归档文件请妥善保存，想找回时在设置里「导入归档」。' + (bad.length ? '\n有 ' + bad.length + ' 块已变化或正在使用，没有删。' : '') });
   }
   function importArchive(input) {
     const file = input.files && input.files[0];
@@ -1857,6 +1974,7 @@
       try {
         const data = JSON.parse(r.result);
         if (!data || data.app !== 'islet-archive' || !Array.isArray(data.sessions)) { toast('这不是 islet 的归档文件'); return; }
+        checkBackupRecords(data, true);
         await restoreAttachments(data.attachments);
         let added = 0, lost = 0; const touched = new Set();
         for (const rec of data.sessions) {
@@ -1913,7 +2031,7 @@
       try { data = JSON.parse(reader.result); } catch (e) { toast('文件无法解析，不是有效的备份'); return; }
       if (!data || data.app !== 'islet' || !Array.isArray(data.companions) || !Array.isArray(data.sessions)) { toast('这不是 islet 的备份文件'); return; }
       let diaries;
-      try { diaries = validateDiaryBackup(data.diaries, data.companions); } catch (e) { toast('日记数据无效：' + e.message); return; }
+      try { checkBackupRecords(data); diaries = validateDiaryBackup(data.diaries, data.companions); } catch (e) { toast('备份无效：' + e.message); return; }
       if (!(await uiConfirm('导入将覆盖当前的全部角色、记忆与会话', { sub: '会先自动导出一份当前数据的备份，再开始导入；中途出错就保留现在的数据。API Key 不受影响。', ok: '先备份，再覆盖导入', danger: true }))) return;
       if (!(await exportBackup())) { await uiAlert('当前数据没能先备份，这次不导入', { sub: '现在的数据原样留着。' }); return; }
       if (!(await uiConfirm('当前数据的备份已开始下载', { sub: '确认文件存好了，再继续导入。', ok: '存好了，继续导入', cancel: '先不导入' }))) return;
@@ -2023,8 +2141,48 @@
   let editingCompanionId = null;// 记忆面板里正在编辑的角色（与对话解耦）
 
   /* ---------- 初始化 ---------- */
+  // 同一浏览器内只允许一个小岛页面启动写入。页面销毁时由浏览器释放锁。
+  function claimIsland() {
+    if (!navigator.locks) {
+      toast('当前浏览器不支持多页面写入保护，请只打开一个小岛页面');
+      return true;
+    }
+    return new Promise(resolve => {
+      navigator.locks.request('islet-main-writer', { ifAvailable: true }, lock => {
+        resolve(!!lock);
+        if (lock) return new Promise(() => {});
+      }).catch(() => resolve(false));
+    });
+  }
+  window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+  function pauseIsland(reason) {
+    const notice = document.createElement('p');
+    notice.style.cssText = 'margin:15vh 10%;line-height:1.8';
+    notice.textContent = reason + ' ';
+    const retry = document.createElement('button');
+    retry.textContent = '重新打开';
+    retry.onclick = () => location.reload();
+    notice.append(retry);
+    document.body.replaceChildren(notice);
+    document.body.style.cssText = 'display:block;overflow:auto';
+  }
+  async function validateStartup() {
+    const idx = JSON.parse(localStorage.getItem('islet_idx') ?? '[]');
+    const raw = localStorage.getItem('islet_companions');
+    const roles = JSON.parse(raw ?? '[]');
+    if (localStorage.getItem('islet_idx') === null && Object.keys(localStorage).some(k => k.startsWith('islet_s_'))) throw Error();
+    if (!Array.isArray(idx) || !Array.isArray(roles) ||
+        ((raw !== null || idx.length) && !roles.length) ||
+        roles.some(c => !c?.id) || idx.some(x => !x?.id) ||
+        new Set(idx.map(x => x.id)).size !== idx.length) throw Error();
+    for (const x of idx) if (!x.cold) loadSessionMsgs(x.id, x);
+    if (!roles.length && (await storageRequest('chunks', 'count') || await storageRequest('diaries', 'count'))) throw Error();
+  }
   window.onload = async () => {
+    if (!await claimIsland()) return pauseIsland('小岛正在另一页使用或无法取得写入锁。请关闭其他小岛页面后重试。');
     try { await recoverCompanionMerge(); } catch (e) { await uiAlert('角色合并恢复失败，请保留数据并使用备份恢复', { sub: String(e.message || e) }); return; }
+    try { await validateStartup(); }
+    catch { return pauseIsland('本机角色或会话记录无法完整读取。已暂停启动，请勿清除网站数据。'); }
     applyBear();
     apiKey = localStorage.getItem('or_key') || '';
     RETIRED_CC_KEYS.forEach(k => localStorage.removeItem(k));
@@ -2092,12 +2250,17 @@
     if (!u) return '新对话';
     return u.content.split('\n')[0].slice(0, 24).trim() || '新对话';
   }
-  function loadSessionMsgs(id) {
-    try { return JSON.parse(localStorage.getItem('islet_s_' + id) || '[]'); } catch (e) { return []; }
+  function checkedMessages(rows, meta) {
+    if (!Array.isArray(rows) || (meta?.count != null && rows.length !== meta.count))
+      throw Error('对话缺失或条数不符');
+    return rows;
+  }
+  function loadSessionMsgs(id, meta = sessions.find(x => x.id === id)) {
+    const raw = localStorage.getItem('islet_s_' + id);
+    return checkedMessages(raw === null && meta?.count === 0 ? [] : JSON.parse(raw), meta);
   }
   function saveSessionMsgs(id, msgs) {
-    // 历史记录完整保留（1000 条的安全上限只为防 localStorage 爆仓）；发给模型的截断在 buildApiMessages 里做
-    return lsSet('islet_s_' + id, JSON.stringify(msgs.slice(-1000)));
+    return lsSet('islet_s_' + id, JSON.stringify(msgs));
   }
   function saveIndex() { return lsSet('islet_idx', JSON.stringify(sessions)); }
 
@@ -2283,7 +2446,7 @@
         nextLast = oldLast.concat(intoLast);
         wroteLast = true;
         if (!(await saveChunk(lastMain.id, nextLast))) throw new Error('本机存储空间不足，主线没有改动');
-        const back = await loadChunk(lastMain.id);
+        const back = await loadChunk(lastMain.id, nextLast.length);
         if (JSON.stringify(back) !== JSON.stringify(nextLast)) throw new Error('写入核对没通过，主线没有改动');
       }
       const prevCount = lastMain && lastMain.count, prevUpdated = lastMain && lastMain.updated;
@@ -2432,10 +2595,18 @@
   const CHUNK_MAX = 500, HOT_CHUNKS = 1;   // 每个角色只把正在写的那一块留在 localStorage，其余都放 IndexedDB
   function riverChunks(cid, bid = activeBranchFor(cid)) { return companionChunks(cid).filter(x => branchOf(x) === bid).sort((a, b) => ((a.first || a.updated || 0) - (b.first || b.updated || 0))); }
   function riverTotal(cid) { return riverChunks(cid).reduce((n, x) => n + (x.count || 0), 0); }
-  async function loadChunk(id) {
+  async function loadChunk(id, expected) {
     const x = sessions.find(y => y.id === id);
-    if (x && x.cold) { const rec = await idbGet('chunks', id).catch(() => null); return (rec && Array.isArray(rec.msgs)) ? rec.msgs : []; }
-    return loadSessionMsgs(id);
+    if (!x) throw Error('对话索引已变更');
+    const meta = { count: expected ?? x.count };
+    try {
+      if (!x.cold) return loadSessionMsgs(id, meta);
+      const rec = await idbGet('chunks', id);
+      return checkedMessages(rec?.msgs, meta);
+    } catch (err) {
+      toast('对话未能完整读取，已停止本次操作，请重试');
+      throw err;
+    }
   }
   /* 聊天统计：顺着整条分支配对，不用消息总数除二；跨块保留待回复的用户消息。 */
   function chatRoundCounter() {
@@ -2620,7 +2791,7 @@
       const raw = localStorage.getItem('islet_s_' + x.id);
       if (raw == null) continue;
       let msgs; try { msgs = JSON.parse(raw); } catch (e) { kept++; continue; }
-      if (!Array.isArray(msgs)) { kept++; continue; }
+      if (!Array.isArray(msgs) || (x.count != null && x.count !== msgs.length)) { kept++; continue; }
       // 先写进 IndexedDB，读回来核对一字不差，才删 localStorage 里的那份；任何一步不对就原样留着
       try {
         await idbPut('chunks', { id: x.id, msgs });
@@ -2843,12 +3014,13 @@
   }
   // 进入某角色的空间：切到 TA 最近的会话，没有就新建一个
   function enterCompanion(cid) {
+    const chunks = riverChunks(cid), last = chunks[chunks.length - 1];
+    const recent = last && !last.cold ? loadSessionMsgs(last.id) : null;
     activeCompanionId = cid;
     localStorage.setItem('islet_active_companion', cid);
     applyCompanionModel(cid);
-    const chunks = riverChunks(cid), last = chunks[chunks.length - 1];
     // 最新一块在 IndexedDB 里（归档/导入后可能出现）：localStorage 读不到它，直接开一块新的接在后面；旧块往上划照样能看
-    if (last && !last.cold) { currentId = last.id; localStorage.setItem('islet_cur', currentId); messages = loadSessionMsgs(currentId); }
+    if (recent) { currentId = last.id; localStorage.setItem('islet_cur', currentId); messages = recent; }
     else createSession(cid);
     scheduleDiaryCatchup(cid);
   }
@@ -3082,13 +3254,15 @@
     if (companions.length <= 1) { toast('至少保留一个角色'); return; }
     const c = companions.find(x => x.id === id);
     if (!(await uiConfirm('删除角色「' + (c ? c.name : '') + '」？', { sub: 'TA 的人设、记忆、私密日记和所有对话都会一并删除，不可恢复。', ok: '删除', danger: true }))) return;
+    const removedMsgs = [];
+    try { for (const x of sessions.filter(y => y.companionId === id)) removedMsgs.push(...await loadChunk(x.id)); }
+    catch { return; }
     if (c?.bittersweet && !await hillStop(c)) return;
     if (c) diaryDeleted.add(c);
     stopDiaryJobs(id);
     try { await deleteCompanionDiaries(id); }
     catch (e) { if (c) diaryDeleted.delete(c); toast('日记未能删除，角色已保留，请重试'); return; }
-    const removedMsgs = [];
-    for (const x of sessions.filter(y => y.companionId === id)) { removedMsgs.push(...await loadChunk(x.id)); await removeChunkStore(x.id); }
+    for (const x of sessions.filter(y => y.companionId === id)) await removeChunkStore(x.id);
     if (c && c.hist && c.hist.fileId) idbDel('imports', c.hist.fileId).catch(() => {});
     sessions = sessions.filter(s => s.companionId !== id);
     await purgeAttachments(removedMsgs);
@@ -3129,7 +3303,7 @@
     const cur = sessions.find(s => s.id === currentId);
     const owner = cur && companions.find(c => c.id === riverCid(cur));
     if (owner) owner.activeBranchId = branchOf(cur);
-    messages = currentId ? loadSessionMsgs(currentId) : [];
+    messages = currentId && !cur?.cold ? loadSessionMsgs(currentId) : [];
   }
 
   // 给 cid 开一块新的空块并站到上面（河的第一块，或写满后的下一块）
@@ -4156,13 +4330,7 @@
       card.append(title, body); row.appendChild(card);
     }
   }
-  async function allDiaries() {
-    const db = await idb();
-    return new Promise((resolve, reject) => {
-      const req = db.transaction('diaries').objectStore('diaries').getAll();
-      req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
-    });
-  }
+  function allDiaries() { return storageRequest('diaries', 'getAll'); }
   function validateDiaryBackup(value, owners) {
     if (value === undefined) return [];   // 兼容没有日记的旧备份
     if (!Array.isArray(value)) throw new Error('日记应为列表');
@@ -7156,23 +7324,39 @@
     if (!$('wl-overlay').hidden) wlRender();
   }
 
-  function sendMessage() {
-    if (branchBusy || reactionBusy) return;
+  let savingUploads = false;
+  async function sendMessage() {
+    if (branchBusy || reactionBusy || savingUploads) return;
     const input = $('msg-input');
     const text = input.value.trim();
     if (!text && !pendingImgs.length && !pendingDocs.length) return;
+    if (pendingImgs.length || pendingDocs.length) {
+      const sid = currentId, cid = activeCompanionId, edit = editingIdx;
+      const images = pendingImgs.slice(), docs = pendingDocs.slice();
+      savingUploads = true;
+      try {
+        for (const p of images) await imgPut({ id: p.id, blob: p.blob, created: Date.now() });
+        for (const p of docs) await filePut({ id: p.id, name: p.name, text: p.text, created: Date.now() });
+      } catch {
+        toast('附件没有存好，本条未发送，请重试'); return;
+      } finally { savingUploads = false; }
+      const same = (a,b) => a.length === b.length && a.every((p,i) => p === b[i]);
+      if (sid !== currentId || cid !== activeCompanionId || edit !== editingIdx || text !== input.value.trim() ||
+          isLoading || branchBusy || reactionBusy || !same(images, pendingImgs) || !same(docs, pendingDocs)) {
+        toast('内容或会话已变化，请确认后重新发送'); return;
+      }
+    }
     input.value = ''; input.style.height = '';
     ensureSession();
     let imgs = null, docs = null;
     if (pendingImgs.length) {
       const toStore = pendingImgs.slice(); pendingImgs = [];
       imgs = toStore.map(p => p.id);
-      toStore.forEach(p => { imgUrlCache.set(p.id, p.url); imgPut({ id: p.id, blob: p.blob, created: Date.now() }).catch(() => {}); });
+      toStore.forEach(p => imgUrlCache.set(p.id, p.url));
     }
     if (pendingDocs.length) {
       const toStore = pendingDocs.slice(); pendingDocs = [];
       docs = toStore.map(p => ({ id: p.id, name: p.name, chars: p.chars, trunc: p.trunc ? 1 : 0 }));
-      toStore.forEach(p => { filePut({ id: p.id, name: p.name, text: p.text, created: Date.now() }).catch(() => {}); });
     }
     renderImgStrip();
     if (editingIdx != null) {
