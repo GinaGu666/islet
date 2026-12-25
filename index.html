@@ -10,6 +10,17 @@
 <link rel="apple-touch-icon" href="islet-icon.png">
 <title>islet</title>
 <link rel="stylesheet" href="style.css">
+<style>
+#stats-diagnostics { margin:14px 0; font-variant-numeric:tabular-nums; color:var(--ink); font-size:14px; }
+#stats-diagnostics > summary { cursor:pointer; padding:12px; border-radius:13px; background:var(--card); border:1px solid var(--line); }
+#stats-diagnostics > summary span { font-size:12px; color:var(--ink-2); margin-left:6px; }
+.diag-item { border-bottom:1px solid var(--line); padding:10px 3px; overflow-wrap:anywhere; }
+.diag-item summary { cursor:pointer; font-size:13px; }
+.diag-item summary b { float:right; font-weight:600; }
+.diag-item:not([open]) .diag-notes { display:none; }
+.diag-usage,.diag-notes { font-size:12px; color:var(--ink-2); line-height:1.65; margin-top:5px; }
+.diag-notes { color:var(--ink); white-space:pre-line; }
+</style>
 </head>
 <body>
 
@@ -222,6 +233,16 @@
         <label>和谁聊天<select class="field" id="stats-companion" onchange="changeChatStatsCompanion()"></select></label>
         <label>哪条分支<select class="field" id="stats-branch" onchange="loadChatStats()"></select></label>
       </div>
+      <details id="stats-diagnostics" ontoggle="showDiagnostics()">
+        <summary>缓存诊断<span>本分支 · 最近 30 次请求</span></summary>
+        <div class="mem-hint">不受月份限制。点开看与上次请求的对比。命中率按读取量除以输入量计算，— 表示未上报或无法计算。</div>
+        <div class="stats-view">
+          <button type="button" class="comp-tab" onclick="showDiagnostics()">刷新诊断</button>
+          <button type="button" class="comp-tab" id="diag-clear" hidden onclick="clearDiagnostics()">清除诊断</button>
+        </div>
+        <div id="diag-list"></div>
+        <div class="mem-hint">含聊天、工具往返、续写和语音。仅比较客户端提交的内容，忽略显式断点后的动态尾注。指纹仅在本页内存中使用，刷新后重新对比。诊断保存在本机，不含正文，不进备份。</div>
+      </details>
       <div class="stats-summary" id="stats-summary" aria-live="polite">
         <div class="stats-metric"><span id="stats-day-label">今天 · 轮</span><strong id="stats-today">—</strong></div>
         <div class="stats-metric"><span>所选月份 · 轮</span><strong id="stats-month-total">—</strong></div>
@@ -967,6 +988,7 @@
   let _dbP = null;
   const IDB_NAME = 'islet';
   const IDB_STORES = [
+    ['cacheDiagnostics', { keyPath:'id' }],
     ['translations', { keyPath:'id', autoIncrement:true }],
     ['imgs', { keyPath: 'id' }],
     ['files', { keyPath: 'id' }],
@@ -2073,6 +2095,8 @@
         if (!lsSet('islet_companions', compRaw) || localStorage.getItem('islet_companions') !== compRaw) throw new Error('角色信息写不进本机');
         if (!lsSet('islet_idx', idxRaw) || localStorage.getItem('islet_idx') !== idxRaw) throw new Error('对话索引写不进本机');
         committed = true;
+        await Promise.all([...cacheQueues.values()]);
+        await idbClear('cacheDiagnostics').catch(() => {});
         // 提交之后：设置类的小项，失败也不影响对话
         try {
           localStorage.setItem('islet_about', data.about || '');
@@ -2191,6 +2215,7 @@
 
     loadCatalogCache(); buildCatalogMap();
     loadSessions();
+    pruneDiagnostics().catch(() => {});
     seedEpis();
     if (currentId) { const sc = sessionCompanion(currentId); if (sc) { activeCompanionId = sc.id; localStorage.setItem('islet_active_companion', sc.id); } }
     if (activeCompanionId) {
@@ -2551,6 +2576,7 @@
       }
       sessions = nextSessions; Object.assign(c, nextC); committed = true;
       _tailCache = { key: '', msgs: [] }; _searchSeq++; _searchCache.clear();
+      pruneDiagnostics().catch(() => {});
       for (const id of ids) chunkCache.delete(id);
       if (wasCurrent) { enterCompanion(cid); renderAll(); }
       for (const s of removed) await removeChunkStore(s.id, true);
@@ -2806,6 +2832,134 @@
       },
     };
   }
+  // 诊断独立于聊天和备份。只在内存里比较相邻请求的指纹，落盘仅保留统计及变化位置。
+  const cacheSources = new WeakMap(), cachePrevious = new Map();
+  const cacheQueues = new Map(), cacheFailures = new Set();
+  const diagKey = (cid,bid) => JSON.stringify([cid,bid]);
+  const diagHash = value => memHash(JSON.stringify(value ?? null));
+  function queueDiagnostic(id, task) {
+    const job = (cacheQueues.get(id) || Promise.resolve()).then(task).catch(() => cacheFailures.add(id));
+    cacheQueues.set(id,job);
+    job.then(() => { if (cacheQueues.get(id) === job) cacheQueues.delete(id); });
+    return job;
+  }
+  async function pruneDiagnostics() {
+    const all = await storageRequest('cacheDiagnostics','getAll');
+    const keep = new Set(companions.flatMap(c => branchesOf(c.id).map(b => diagKey(c.id,b.id))));
+    for (const {id} of all) if (!keep.has(id)) {
+      cachePrevious.delete(id);
+      await queueDiagnostic(id,()=>idbDel('cacheDiagnostics',id));
+    }
+  }
+  function cacheProbe(payload,msgs,kind) {
+    try {
+      const source = cacheSources.get(msgs[0]);
+      if (!source) return null;
+      const {id,start,core,epi,rel,block} = source;
+      const history = [], system = [];
+      let checkpoints = 0;
+      for (const message of payload.messages) {
+        // 只排除显式断点之后的动态尾注。上一轮的文本块和本轮的普通字符串等价。
+        let content = message.content;
+        if (Array.isArray(content)) {
+          const stop = content.findIndex(p => p?.cache_control);
+          if (stop >= 0) {
+            checkpoints++;
+            content = content.slice(0,stop+1).map(({cache_control,...p}) => p);
+            if (content.length === 1 && content[0].type === 'text') content = content[0].text;
+          }
+        }
+        const hash = diagHash({...message,content});
+        (message.role === 'system' ? system : history).push(hash);
+      }
+      const ts = Date.now(), prev = cachePrevious.get(id);
+      const now = { ts, block, start, core, epi, rel, history, system:diagHash(system),
+        tools:diagHash([payload.tools,payload.tool_choice]), model:payload.model,
+        route:diagHash(payload.provider), thinking:diagHash(payload.reasoning) };
+      const changes = [];
+      let first = null;
+      if (prev) {
+        for (const [k,label] of Object.entries({model:'请求模型',route:'线路设置',thinking:'思考设置',tools:'工具列表或选择',system:'系统提示词',core:'常驻记忆卡',epi:'大事记',rel:'关系状态',block:'聊天换块',start:'窗口起点'})) {
+          if (prev[k] !== now[k]) changes.push(label);
+        }
+        const n = Math.min(prev.history.length,history.length);
+        for (let i=0;i<n;i++) if (history[i] !== prev.history[i]) { first=i+1; break; }
+        if (!first && history.length < prev.history.length) first=history.length+1;
+      }
+      cachePrevious.set(id,now);
+      const row = {ts,kind,requested:cleanProviderName(payload.model),count:history.length,start,checkpoints,first,changes,
+        previous:prev?.history.length ?? null, gap:prev ? Math.max(0,ts-prev.ts) : null};
+      return (usage, served, provider, status) => {
+        try {
+          const u = normalizedChatCacheUsage(usage,ts);
+          const writes = usage?.prompt_tokens_details?.cache_write_tokens ?? usage?.input_tokens_details?.cache_write_tokens ?? usage?.cache_creation_input_tokens;
+          const written = Number.isSafeInteger(writes) && writes >= 0 ? writes : null;
+          const actual = cleanProviderName(provider), model = cleanProviderName(served);
+          if (actual && prev?.actual && prev.actual !== actual) changes.push('实际供应商');
+          if (model && prev?.served && prev.served !== model) changes.push('返回模型');
+          now.actual=actual; now.served=model;
+          Object.assign(row,u,{written,model,provider:actual,status});
+          queueDiagnostic(id,async () => {
+            const rows = (await idbGet('cacheDiagnostics',id))?.rows || [];
+            rows.unshift(row);
+            await idbPut('cacheDiagnostics',{id,rows:rows.sort((a,b)=>b.ts-a.ts).slice(0,30)});
+          });
+        } catch {}
+      };
+    } catch { return null; }
+  }
+  function diagSelection() { return diagKey($('stats-companion').value,$('stats-branch').value); }
+  function diagnosticLine(r) {
+    const n = v => Number.isSafeInteger(v) ? fmtNum(v) : '—';
+    const date = new Date(r.ts), time = dayKey(date).slice(5) + ' ' + date.toTimeString().slice(0,8);
+    const gap = r.gap == null ? '' : ' · 间隔 ' + (r.gap < 60000 ? Math.round(r.gap/1000)+' 秒' : (r.gap/60000).toFixed(1)+' 分');
+    const rate = r.input > 0 && Number.isSafeInteger(r.cached) ? chatCacheRate(r) : '—';
+    const notes = [];
+    if (r.legacy) notes.push('旧记录仅含用量，未采集请求对比。');
+    else {
+      notes.push((r.model || r.requested) + (r.model && r.model !== r.requested ? '（请求 '+r.requested+'）' : '') + ' · ' + (r.provider || '供应商未上报') + gap);
+      notes.push('窗口从第 '+(r.start+1)+' 条开始 · 消息 '+r.count+' 条 · 显式断点 '+r.checkpoints+' 个');
+      if (r.gap == null) notes.push('本页首次请求，尚无对比。');
+      else {
+        notes.push(r.changes.length ? '变化 · '+r.changes.join('、') : '系统、记忆、工具和请求设置未变。');
+        if (r.first) notes.push('窗口内第 '+r.first+' 条起不同'+(r.first>r.count?'（本次已截短）':'')+'。');
+        else notes.push(r.count === r.previous ? '历史消息一致。' : '前 '+r.previous+' 条一致，追加 '+(r.count-r.previous)+' 条。');
+      }
+    }
+    return '<details class="diag-item"><summary><span>'+esc(time)+' · '+esc(r.kind)+' '+esc(r.status || '')+'</span><b>'+rate+'</b>'+
+      '<span class="diag-usage" style="display:block">输入 '+n(r.input)+'　读取 '+n(r.cached)+'　写入 '+n(r.written)+'</span></summary>'+
+      '<div class="diag-notes">'+esc(notes.join('\n'))+'</div></details>';
+  }
+  let diagRevision = 0;
+  async function showDiagnostics() {
+    const box = $('stats-diagnostics');
+    if (!box.open) return;
+    const id=diagSelection(), rev=++diagRevision, list=$('diag-list');
+    list.textContent='正在读取…';
+    try {
+      await cacheQueues.get(id);
+      const stored = await idbGet('cacheDiagnostics',id);
+      if (rev!==diagRevision || id!==diagSelection()) return;
+      const rows = (stored?.rows || []).slice();
+      const old = chatStatsData?.recent || [];
+      // 只补充升级前的记录。旧统计的请求时间在构建消息之前，不能按时间近似去重。
+      if (chatStatsData && diagKey(chatStatsData.cid,chatStatsData.bid)===id) {
+        for (const r of old) if (rows.length < 30) rows.push(r);
+      }
+      rows.sort((a,b)=>b.ts-a.ts);
+      list.innerHTML = (cacheFailures.has(id) ? '<div class="mem-hint">部分诊断未能保存。</div>' : '') +
+        (rows.map(diagnosticLine).join('') || '<div class="mem-hint">此分支还没有请求记录。</div>');
+      $('diag-clear').hidden = !stored?.rows?.length;
+    } catch { if (rev===diagRevision) list.textContent='暂时无法读取诊断，请刷新重试。'; }
+  }
+  async function clearDiagnostics() {
+    const id=diagSelection();
+    if (!await uiConfirm('清除此分支的诊断记录？',{sub:'对话和原有用量统计保留。'}) || id!==diagSelection()) return;
+    cachePrevious.delete(id); cacheFailures.delete(id);
+    await queueDiagnostic(id,()=>idbDel('cacheDiagnostics',id));
+    showDiagnostics();
+  }
+
   function normalizedChatCacheUsage(u, ts = Date.now()) {
     const token = n => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
     let input = null, cached = null;
@@ -2822,7 +2976,7 @@
       if (!Number.isSafeInteger(input)) input = null;
       if (input === null || cached > input) cached = null;
     }
-    return { ts, input, cached };
+    return { ts, input, cached, diag:true };
   }
   function chatCacheCounter() {
     const days = new Map(); let legacy = 0;
@@ -2848,6 +3002,7 @@
   function chatCacheRate(row) { return row && row.input > 0 ? (100 * row.cached / row.input).toFixed(1) + '%' : '—'; }
   let chatStatsRevision = 0, chatStatsData = null, chatStatsMetric = 'rounds', chatStatsDay = '';
   function openChatStats() {
+    $('stats-diagnostics').open = false;
     closeDrawer();
     $('stats-companion').replaceChildren(...companions.map(c => new Option(c.name, c.id)));
     $('stats-companion').value = activeCompanionId;
@@ -2877,6 +3032,7 @@
     const rev = ++chatStatsRevision, cid = $('stats-companion').value, bid = $('stats-branch').value;
     const live = () => rev === chatStatsRevision && $('chat-stats-overlay').classList.contains('show');
     chatStatsData = null;
+    const recent = []; showDiagnostics();
     $('stats-today').textContent = '—'; $('stats-month-total').textContent = '—'; $('stats-calendar').replaceChildren();
     $('stats-cache-today').textContent = '—'; $('stats-cache-month').textContent = '—';
     $('stats-cache-today-detail').textContent = ''; $('stats-cache-month-detail').textContent = ''; $('stats-cache-status').textContent = '';
@@ -2890,11 +3046,17 @@
         if (!Array.isArray(items) || items.length < (chunk.count || 0)) throw new Error('有一段历史对话未能完整读取，请稍后刷新统计');
         counter.add(items);
         cache.add(items);
+        for (const m of items) if (m.role === 'assistant' && Array.isArray(m.cacheUsage)) {
+          for (const u of m.cacheUsage) if (u && !u.diag && Number.isFinite(u.ts)) {
+            recent.push({ts:u.ts,input:u.input,cached:u.cached,legacy:true,kind:'旧记录'});
+            if (recent.length > 30) recent.shift();
+          }
+        }
       }
       if (!live()) return;
       if (!companions.some(c => c.id === cid) || !branchesOf(cid).some(b => b.id === bid)) throw new Error('角色或分支已变化，请重新打开统计');
-      chatStatsData = { cid, bid, days: counter.days, undated: counter.undated, cacheDays: cache.days, cacheLegacy: cache.legacy };
-      renderChatStats();
+      chatStatsData = { cid, bid, recent:recent.reverse(), days: counter.days, undated: counter.undated, cacheDays: cache.days, cacheLegacy: cache.legacy };
+      renderChatStats(); showDiagnostics();
     } catch (e) {
       if (live()) $('stats-status').textContent = (e && e.message) || '读取失败，请刷新统计';
     } finally { if (live()) $('stats-summary').setAttribute('aria-busy', 'false'); }
@@ -3442,6 +3604,7 @@
     await purgeAttachments(removedMsgs);
     companions = companions.filter(x => x.id !== id);
     saveCompanions(); saveIndex();
+    pruneDiagnostics().catch(() => {});
     const fallback = companions[0].id;
     if (editingCompanionId === id) editingCompanionId = fallback;
     if (activeCompanionId === id) { if (currentAbort) currentAbort.abort(); enterCompanion(fallback); renderAll(); }
@@ -5680,13 +5843,16 @@
     }
     return String(out);
   }
-  function buildSystemContent(sid, keepCards, frozen) {   // keepIds / frozen：常驻记忆、大事记、关系位置用冻住的那一版（中途的新内容挂在末尾）
+  function buildSystemContent(sid, keepCards, frozen, probe) {   // keepIds / frozen：常驻记忆、大事记、关系位置用冻住的那一版（中途的新内容挂在末尾）
     const about = sharedAbout();
     const c = sessionCompanion(sid == null ? currentId : sid);
     const persona = (c.persona || '').trim();
     const rel = frozen ? frozen.rel : promptRelation(c);
     const core = memCoreParts(keepCards ? { ...c, cards: keepCards } : c, memDeletedCards(c));
     const epi = frozen ? frozen.epi : epiInjectText(c);
+    if (probe) {
+      probe.core = diagHash(core.text); probe.epi = diagHash(epi); probe.rel = diagHash(rel);
+    }
     const parts = [];
     if (about || persona || rel || core.text || epi) {
       let block = "You are talking with a real person — this is a genuine, ongoing relationship, not a character to play or a script to perform. Just be yourself and be present with them.";
@@ -5793,7 +5959,8 @@
     const _fresh = memCardsOf(_fc).filter(k => !_fz.ids.has(k.id));
     // 冻住的是卡的那一版（后台把约定标成已兑现、给卡接「后来」都不改 system）；岛主手动改卡会 bustCoreFreeze 马上生效
     const _keep = memCardsOf(_fc).filter(k => _fz.ids.has(k.id)).map(k => _fz.cards.get(k.id) || k);
-    let sys = buildSystemContent(sid, _keep, _fz);
+    const probe = { id:diagKey(_fc.id,branchOf(sessions.find(s => s.id === _fkey) || {})), start:_start, block:_fkey };
+    let sys = buildSystemContent(sid, _keep, _fz, probe);
     const _late = [];
     const _kept = memCardsOf(_fc).filter(k => _fz.ids.has(k.id) && _fz.cards.has(k.id) && memVow(_fz.cards.get(k.id)) && !memVow(k));
     if (_kept.length) _late.push('这些约定刚刚兑现了：\n' + _kept.map(k => '- ' + promptCard(_fc, k)).join('\n'));
@@ -5911,11 +6078,13 @@
     }
     if (slate.length && !lighthouseDelivery) guestAttach(out,sid,slate);
     if (companionsDirty) { companionsDirty = false; saveCompanions(); }
-    return [
+    const packed = [
       ...packSystem(sys),
       ...out,
       ...(extra || []),
     ];
+    if (packed[0]) cacheSources.set(packed[0],probe);
+    return packed;
   }
   function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 
@@ -5963,6 +6132,7 @@
     }
   }
   async function streamCompletion(model, msgs, signal, onReason, onContent, onServed, opts) {
+    let completeProbe = null, rejectedStream = false;
     let gotContent = false, sawDone = false, usage = null, finish = null, served = null, toolsDropped = false, generationId = '', providerName = '';
     // 思考块原样收齐（含签名）：用工具时要随 tool_calls 一起传回，否则 Anthropic 那边这次请求的思考设置对不上，整段缓存作废
     const reasoningDetails = [];
@@ -5986,6 +6156,7 @@
       if (opts && opts.voice && reasoningEnabled && modelSupportsReasoning(model)) { payload.reasoning = { effort: 'low' }; payload.max_tokens = 8192; }
       if (opts && opts.tools && opts.tools.length) { payload.tools = opts.tools; payload.tool_choice = opts.toolChoice || 'auto'; }
       ctx = requestContext(payload.model, payload);
+      completeProbe = cacheProbe(payload,msgs,opts?.diagnosticKind || (opts?.voice ? '语音' : '聊天'));
       res = await fetch(ctx.url, { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload), signal });
       // 请求被拒时按原因降级重发，最多两次：
       //  - 个别模型（如 Fable）强制思考、拒绝任何禁用尝试——完全不提 reasoning，按端点默认重发
@@ -5995,6 +6166,9 @@
         if (/reasoning/i.test(msg) && payload.reasoning && payload.reasoning.enabled !== true) delete payload.reasoning;
         else if (payload.tools && /tool/i.test(msg)) { delete payload.tools; delete payload.tool_choice; toolsDropped = true; }
         else return { ended: 'http', error: failureText(failure), failure };
+        completeProbe?.(null,null,null,'HTTP '+res.status);
+        completeProbe = cacheProbe(payload,msgs,'降级重试');
+        res = null;
         res = await fetch(ctx.url, { method: 'POST', headers: authHeaders(), body: JSON.stringify(payload), signal });
       }
       if (!res.ok) { const failure = await readRequestFailure(res, ctx); return { ended: 'http', error: failureText(failure), failure }; }
@@ -6025,6 +6199,7 @@
           if (json.usage) usage = json.usage;
           const ch = json.choices && json.choices[0];
           if (json.error || ch && ch.finish_reason === 'error') {
+            rejectedStream = true;
             const failure = requestFailure(ctx, res, json.error ? json : {error:{message:'上游以 finish_reason=error 结束回复，但没有提供具体原因。'},id:json.id,provider:providerName});
             reader.cancel().catch(() => {});
             return { ended:'http', error:failureText(failure), failure, usage, served, generationId, providerName };
@@ -6063,6 +6238,10 @@
       if (e.name === 'AbortError' || signal && signal.aborted) return { ended: 'aborted', usage, served, generationId, providerName };
       const failure = requestFailure(ctx, res, {message:e.message}, 'network');
       return { ended: 'network', usage, served, generationId, providerName, error: failureText(failure), failure };
+    } finally {
+      const status = signal?.aborted ? '中止' : res && !res.ok ? 'HTTP '+res.status :
+        rejectedStream ? '流错误' : sawDone || finish ? '' : '未完成';
+      completeProbe?.(usage,served,providerName,status);
     }
   }
 
@@ -7618,7 +7797,7 @@
       const requestAt = Date.now();
       // 同一轮回复只拼一次开头：工具（比如 remember）会改记忆卡，重拼的话 system 变了，整段缓存作废、按写入价重算
       if (!turnBase) turnBase = await buildApiMessages(msgsRef, sid, [], deletionNotices, slate);
-      const res = await streamCompletion(model, turnBase.concat(extra), myAbort.signal, onReason, onContent, onServed, { tools, toolChoice: rounds >= MAX_TOOL_ROUNDS ? 'none' : 'auto' });
+      const res = await streamCompletion(model, turnBase.concat(extra), myAbort.signal, onReason, onContent, onServed, { diagnosticKind: rounds ? '工具往返' : attempt ? '重试' : '聊天', tools, toolChoice: rounds >= MAX_TOOL_ROUNDS ? 'none' : 'auto' });
       if (holdReason) {
         const privateCall = (res.toolCalls || []).some(t => /^(read_diary|share_diary|guest_ledger|board_read|board_post)$/.test(t.name));
         if (privateCall) diaryReasonPrivate = true;   // 后续轮次已经接触日记或黑板，也不公开思考
@@ -7628,7 +7807,7 @@
         else if (privateCall) stopTimer();
       }
       generationId = res.generationId || ''; providerName = res.providerName || '';   // 每次请求独立，不能沿用上一轮工具请求的供应商
-      if (res.ended !== 'http' || res.usage) cacheUsage.push(res.usage ? normalizedChatCacheUsage(res.usage, requestAt) : { ts: requestAt, input: null, cached: null });   // 用量到了再报错，也照记
+      if (res.ended !== 'http' || res.usage) cacheUsage.push(res.usage ? normalizedChatCacheUsage(res.usage, requestAt) : { ts: requestAt, input: null, cached: null, diag:true });   // 用量到了再报错，也照记
       if (res.usage) lastUsage = res.usage;
       if (res.toolsDropped) tools = null;   // 这个模型不吃工具，后面几轮别再带
       if (res.ended === 'aborted') break;
@@ -7740,8 +7919,8 @@
       const requestAt = Date.now();
       // 带上和原回复同样的工具定义：工具排在 system 前面，少了它整段缓存都对不上。续写只要正文，模型要是想调工具就当没看见
       const ctools = (toolsActive() && modelSupportsTools(model)) ? activeToolDefs(sid) : null;
-      const res = await streamCompletion(model, await buildApiMessages(msgsRef, sid, [], deletionNotices), myAbort.signal, () => {}, onContent, onServed, { tools: ctools, toolChoice: cTextOnly ? 'none' : 'auto' });
-      if (res.ended !== 'http' || res.usage) { last.cacheUsage = Array.isArray(last.cacheUsage) ? last.cacheUsage : []; last.cacheUsage.push(res.usage ? normalizedChatCacheUsage(res.usage, requestAt) : { ts: requestAt, input: null, cached: null }); }
+      const res = await streamCompletion(model, await buildApiMessages(msgsRef, sid, [], deletionNotices), myAbort.signal, () => {}, onContent, onServed, { diagnosticKind:'续写', tools: ctools, toolChoice: cTextOnly ? 'none' : 'auto' });
+      if (res.ended !== 'http' || res.usage) { last.cacheUsage = Array.isArray(last.cacheUsage) ? last.cacheUsage : []; last.cacheUsage.push(res.usage ? normalizedChatCacheUsage(res.usage, requestAt) : { ts: requestAt, input: null, cached: null, diag:true }); }
       generationId = res.generationId || ''; providerName = res.providerName || '';
       if (res.ended === 'aborted') break;
       if (res.ended === 'http') { h.textEl.classList.remove('cursor'); showRequestFailure(h, res.failure || requestFailure(requestContext(model), null, {message:res.error}), model, !!contentText); break; }
