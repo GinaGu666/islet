@@ -541,8 +541,8 @@ async function reply() {
   const model = ls.get('field_model') || DEFAULT_MODEL, think = ls.get('field_think') === 'on';
   const fz = frozenCards(list);
   const payload = { model, stream: true, max_tokens: think ? 16000 : 8192, messages: withCache([{ role: 'system', content: systemPrompt(fz.kept) }].concat(contextMsgs(list)), recallTail(list, fz.kept, fz.fresh)) };
-  // Anthropic 的模型钉在 Anthropic 自家：OpenRouter 换到 Vertex/Bedrock 那一轮，缓存就得重写
-  if (/^anthropic\//.test(model)) payload.provider = { order: ['anthropic'], allow_fallbacks: true };
+  // Claude 聊天优先走 Amazon Bedrock，线路不可用时允许 OpenRouter 切换供应商。
+  if (/^anthropic\//.test(model)) payload.provider = { order: ['amazon-bedrock'], allow_fallbacks: true };
   payload.reasoning = think ? { enabled: true } : { enabled: false, exclude: true };
   const ans = { id: uid(), branch: S.cur, seq: nextSeq(S.cur), role: 'assistant', content: '', reasoning: '', ts: Date.now(), model };
   S.msgs.push(ans); S.busy = true; S.ctrl = new AbortController(); setBusy(true); renderLog();
