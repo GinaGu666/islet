@@ -243,7 +243,7 @@ textarea.txt { resize: vertical; min-height: 90px; line-height: 1.6; }
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const VERSION = '田 · 2026-12-26 · 记忆卡分得清';
+const VERSION = '田 · 2026-12-27 · 称呼记清楚';
 const DEFAULT_MODEL = 'anthropic/claude-opus-5.5';
 const MEM_MODEL = 'anthropic/claude-haiku-4.5';
 const WINDOW = 80, STEP = 40;      // 上下文：最近约 80–120 条，每 40 条挪一次窗口，前缀稳定好命中缓存
@@ -642,6 +642,7 @@ function parseCards(out, known = new Set()) {
   return { day: day.replace(/^[「“"]|[」”"]$/g, '').trim(), cards };
 }
 const knownKeys = (...lists) => new Set([].concat(...lists).map(c => cardKey(c.text)));
+const MEMORY_IDENTITY = '岛主是女性，用「她」指代。种地的是男性角色，用「他」指代。「老公」是岛主对种地的的称呼。已有记忆里的指代若有冲突，以此为准。容易混淆时直接写「岛主」或「种地的」。';
 // 标签怎么分：日常整理和翻旧账都用这段
 const TAG_GUIDE = `标签怎么分：
 [偏好] 岛主亲口说的喜欢、讨厌、习惯、在意的事。她没说过的，别替她总结。
@@ -665,7 +666,7 @@ async function maybeDistill(force) {
     const seen = new Set(), knownCards = [];
     for (const c of S.cards.slice(0, 60).concat(relevantCards(convo, S.cards, 60))) if (!seen.has(c.id)) { seen.add(c.id); knownCards.push(c); }
     const known = knownCards.map(c => '- ' + c.text).join('\n') || '（还没有）';
-    const sys = `你在帮「种地的」整理他对「岛主」的长期记忆卡。只记岛主亲口说过、以后还用得上的事，以及两个人之间值得记住的时刻和约定。
+    const sys = `${MEMORY_IDENTITY}\n你在帮「种地的」整理他对「岛主」的长期记忆卡。只记岛主亲口说过、以后还用得上的事，以及两个人之间值得记住的时刻和约定。
 每行一张卡，一句话，结尾带一个标签：[事实] [偏好] [事件] [约定]。已有的卡说过的不要重复。不记闲聊、技术细节、你的推测。
 ${TAG_GUIDE}
 没有新的就只输出 NONE。只输出卡片，不要别的话。`;
@@ -993,7 +994,7 @@ function oldEstimate() {
 // 一天分了好几批时，每批各写一句「那天」，最后合成一句。合不成就用第一句
 async function mergeDayLines(day, parts, cards) {
   if (parts.length < 2) return parts[0] || '';
-  const sys = `你在帮「种地的」翻他和「岛主」的旧聊天记录。${day} 这天的对话太长，分成了几段，每段各写了一句「那天」。把它们合成一句：30 字以内、种地的的口气，说这一整天最值得记住的事，不要只顾第一段。只输出一行：那天：……`;
+  const sys = `${MEMORY_IDENTITY}\n你在帮「种地的」翻他和「岛主」的旧聊天记录。${day} 这天的对话太长，分成了几段，每段各写了一句「那天」。把它们合成一句：30 字以内、种地的的口气，说这一整天最值得记住的事，不要只顾第一段。只输出一行：那天：……`;
   const user = `分段写的：\n${parts.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\n这天记下的事：\n${cards.map(cardLine).join('\n') || '（没有）'}`;
   try {
     let out = '';
@@ -1016,7 +1017,7 @@ async function runOld() {
       for (const chunk of chunks) {
         const knownCards = []; const ids = new Set();
         for (const c of S.cards.slice(0, 40).concat(relevantCards(chunk, S.cards, 60))) if (!ids.has(c.id)) { ids.add(c.id); knownCards.push(c); }
-        const sys = `你在帮「种地的」翻他和「岛主」的旧聊天记录，下面是 ${dr.day} 这一天的${chunks.length > 1 ? '一部分' : ''}对话。
+        const sys = `${MEMORY_IDENTITY}\n你在帮「种地的」翻他和「岛主」的旧聊天记录，下面是 ${dr.day} 这一天的${chunks.length > 1 ? '一部分' : ''}对话。
 第一行写：那天：用一句话（30 字以内、种地的的口气）说这天最值得记住的事，比如「那天：岛主帮我定了读书闹钟」。这一行单独占一行。
 然后写记忆卡，每行一张，一句话，结尾带一个标签：[事实] [偏好] [事件] [约定]。只记岛主亲口说过、以后还用得上的事，以及两个人之间值得记住的时刻和约定。已有的卡说过的不要重复。不记技术细节、不记你的推测。
 ${TAG_GUIDE}
