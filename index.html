@@ -11,6 +11,9 @@
 <title>islet</title>
 <link rel="stylesheet" href="style.css">
 <style>
+#drawer-toggle { position:relative }
+#drawer-toggle.hill-unread::after { content:""; position:absolute; right:4px; top:4px; width:8px; height:8px; border-radius:50%; background:#d68a35; box-shadow:0 0 0 2px var(--bg) }
+#hill-alert:not([hidden]) { display:block; flex:none; margin:0 14px 8px; padding:12px; border:1px solid var(--line); border-radius:12px; text-align:left; background:var(--card); color:var(--accent); font:14px var(--serif); cursor:pointer }
 #stats-diagnostics { margin:14px 0; font-variant-numeric:tabular-nums; color:var(--ink); font-size:14px; }
 #stats-diagnostics > summary { cursor:pointer; padding:12px; border-radius:13px; background:var(--card); border:1px solid var(--line); }
 #stats-diagnostics > summary span { font-size:12px; color:var(--ink-2); margin-left:6px; }
@@ -25,7 +28,7 @@
 <body>
 
 <div class="header" id="header" style="display:none">
-  <button class="icon-btn" title="对话" onclick="openDrawer()" aria-label="对话列表">
+  <button class="icon-btn" id="drawer-toggle" title="对话" onclick="openDrawer()" aria-label="对话列表">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
   </button>
   <button class="model-pill" id="model-pill" onclick="openPicker()" aria-label="切换模型">
@@ -181,6 +184,7 @@
         </button>
       </span>
     </div>
+    <button hidden type="button" id="hill-alert" onclick="wlOpen(true)">✉　苦甜有新纸条　›</button>
     <div class="session-list" id="drawer-companions"></div>
     <button class="backup-hint" id="backup-hint" style="display:none" type="button" onclick="exportBackup()"></button>
     <div class="drawer-foot">
@@ -3687,7 +3691,7 @@
     return (d.getMonth() + 1) + '月' + d.getDate() + '日';
   }
 
-  function openDrawer() { renderDrawerCompanions(); updateBackupHint(); show('drawer-overlay'); shelfPollCount(); }
+  function openDrawer() { renderDrawerCompanions(); updateBackupHint(); show('drawer-overlay'); shelfPollCount(); hillBadge(); }
   function closeDrawer() { hide('drawer-overlay'); }
 
   /* ---------- 模型列表 ---------- */
@@ -5294,6 +5298,7 @@
         if (!fresh.every(n => back.some(m => m.freeNote === n.id && (!n.chart || m.labChart === n.chart)))) { messages = back; renderAll(); return; }   // 没存住：不确认，下次再来
         localStorage.setItem('islet_notes_seen_' + c.id, JSON.stringify([...seen, ...fresh.map(n => n.id)].slice(-200)));
         renderAll(); scrollToBottom(true);
+        if (c === hillOwner()) hillBadge();
         toast(c.name + ' 给你留了' + (fresh.length > 1 ? ' ' + fresh.length + ' 句话' : '一句话'));
       }
       await memFetch('/notes/' + encodeURIComponent(c.id) + '/ack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: notes.map(n => n.id) }) }).catch(() => {});
@@ -7275,6 +7280,64 @@
     $('wl-home').scrollTop = 0;
     wlRender(0);
   }
+  // Desk reminders are local. Only memDeliverNotes acknowledges server delivery.
+  let hillInbox = {daily:[], pending:[]}, hillInboxOwner, hillPolling = false;
+  function hillSeen(key) {
+    try { const ids = JSON.parse(localStorage.getItem(key)); return Array.isArray(ids) ? ids : []; }
+    catch (_) { return []; }
+  }
+  function hillBadge() {
+    const c = hillOwner();
+    if (c !== hillInboxOwner) {
+      hillInboxOwner = c;
+      hillInbox = {daily:[], pending:[]};
+    }
+    const seen = new Set(c ? hillSeen('islet_hill_read_' + c.id) : []);
+    const delivered = new Set(c ? hillSeen('islet_notes_seen_' + c.id) : []);
+    const unread = !!c && memSrvReady() && (hillInbox.daily.some(id=>!seen.has(id)) ||
+      (c.memSync === true && hillInbox.pending.some(id=>!seen.has(id) && !delivered.has(id))));
+    $('hill-alert').hidden = !unread;
+    $('drawer-toggle').classList.toggle('hill-unread',unread);
+    $('drawer-toggle').setAttribute('aria-label',unread ? '对话列表，苦甜有新纸条' : '对话列表');
+  }
+  function hillReceived(c,source,rows) {
+    if (c !== hillOwner()) return;
+    if (hillInboxOwner !== c) hillBadge();
+    hillInbox[source] = rows.filter(n=>n && n.id != null && typeof n.text === 'string' && n.text.trim())
+      .map(n=>source==='daily' ? 'hill:'+n.id : n.id);
+    hillBadge();
+  }
+  function hillRead(c,ids) {
+    if (!ids.length || document.hidden || $('wl-overlay').hidden || !wlHill || c !== hillOwner()) return;
+    const key = 'islet_hill_read_' + c.id;
+    const seen = new Set(hillSeen(key)), before = seen.size;
+    for (const id of ids) seen.add(id);
+    if (seen.size !== before) {
+      try { localStorage.setItem(key,JSON.stringify([...seen].slice(-1000))); } catch (_) {}
+    }
+    hillBadge();
+  }
+  async function hillPoll() {
+    if (document.hidden) return;
+    const desk = $('hill-pages');
+    if (desk?.readPage) desk.readPage();
+    if (hillPolling) return;
+    hillBadge();
+    const c = hillOwner();
+    if (!c || !memSrvReady()) return;
+    hillPolling = true;
+    try {
+      const jobs = [hillRequest(c).then(s=>hillReceived(c,'daily',s.notes))];
+      if (c.memSync === true) jobs.push(readPendingNotes(c).then(rows=>hillReceived(c,'pending',rows)));
+      await Promise.allSettled(jobs);
+    } finally { hillPolling = false; }
+  }
+  setTimeout(hillPoll,2000);
+  setInterval(hillPoll,3*60e3);
+  document.addEventListener('visibilitychange',hillPoll);
+  window.addEventListener('storage',e=>{
+    if (e.key?.startsWith('islet_hill_read_') || e.key?.startsWith('islet_notes_seen_')) hillBadge();
+  });
   function hillRequest(c, enabled, initial = false) {
     return memFetch('/hill/'+encodeURIComponent(c.id), enabled === undefined ? {} : {
       method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,initial})
@@ -7361,23 +7424,29 @@
     let localError = '', limit = 8;
     function draw() {
       if (!current()) return;
-      const rows = [...notes.values()].sort((a,b)=>b.at-a.at);
+      const page = [...notes.entries()].sort((a,b)=>b[1].at-a[1].at).slice(0,limit);
+      const rows = page.map(([,n])=>n);
       list.innerHTML = '<small>'+localError+status+'</small>' +
         (!rows.length && !status && !localError ? '<p>书还摊着，笔搁在旁边。</p>' : '') +
-        rows.slice(0,limit).map(n=>'<article class="paper"><small>'+esc(wlDate(n.at))+'</small><br>'+esc(n.text)+'</article>').join('');
-      if (limit < rows.length) {
+        rows.map(n=>'<article class="paper"><small>'+esc(wlDate(n.at))+'</small><br>'+esc(n.text)+'</article>').join('');
+      const ids = page.map(([id])=>id).filter(id=>id.startsWith('hill:') || hillInbox.pending.includes(id));
+      list.readPage = () => { if (current()) hillRead(c,ids); };
+      list.readPage();
+      if (limit < notes.size) {
         const more = document.createElement('button');
         more.textContent = '再往前翻'; more.onclick = () => { limit += 8; draw(); }; list.append(more);
       }
     }
     draw();
     if (memSrvReady()) hillDaily(c,current,rows=>{
+      hillReceived(c,'daily',rows);
       for (const n of rows) notes.set('hill:'+n.id,n);
       draw();
     });
     // A visit only reads the outbox. Only memDeliverNotes may acknowledge a saved message.
     const pending = online && readPendingNotes(c).then(rows=>{
       if (!current()) return;
+      hillReceived(c,'pending',rows);
       for (const n of rows) notes.set(n.id,n);
       status = ''; draw();
     }).catch(()=>{ status = '新纸条暂时没取到，点「苦甜」重试。'; draw(); });
@@ -7404,11 +7473,11 @@
     if (old) c.lighthouse = old; else delete c.lighthouse;
     return false;
   }
-  function wlOpen() {
+  function wlOpen(openHill = false) {
     closeDrawer();
     wlTab = wlPage = 0;
     $('wl-overlay').hidden = false;
-    show('wl-overlay'); wlPlace(wlGuest || (wlVisit && guestOwner()?.id===wlVisit) ? 'guest' : wlBlue || (wlVisit && blueOwner()?.id===wlVisit) ? 'blue' : wlHill);
+    show('wl-overlay'); wlPlace(openHill ? true : wlGuest || (wlVisit && guestOwner()?.id===wlVisit) ? 'guest' : wlBlue || (wlVisit && blueOwner()?.id===wlVisit) ? 'blue' : wlHill);
     $('wl-home').focus({preventScroll:true});
   }
   function wlClose() {
@@ -7447,7 +7516,7 @@
   }
   let wlVisit = null;
   function wlRoomSync() {
-    guestLight();
+    guestLight(); hillBadge();
     const c = [wlOwner(),hillOwner(),blueOwner(),guestOwner()].find(x=>x && x.id === activeCompanionId);
     if (!c || c.id !== wlVisit) wlVisit = null;
     const room = $('wl-room');
