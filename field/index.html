@@ -642,7 +642,7 @@ function parseCards(out, known = new Set()) {
   return { day: day.replace(/^[「“"]|[」”"]$/g, '').trim(), cards };
 }
 const knownKeys = (...lists) => new Set([].concat(...lists).map(c => cardKey(c.text)));
-const MEMORY_IDENTITY = '岛主是女性，用「她」指代。种地的是男性角色，用「他」指代。「老公」是岛主对种地的的称呼。已有记忆里的指代若有冲突，以此为准。容易混淆时直接写「岛主」或「种地的」。';
+const MEMORY_IDENTITY = '岛主是女生。';
 // 标签怎么分：日常整理和翻旧账都用这段
 const TAG_GUIDE = `标签怎么分：
 [偏好] 岛主亲口说的喜欢、讨厌、习惯、在意的事。她没说过的，别替她总结。
