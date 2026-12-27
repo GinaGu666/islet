@@ -243,7 +243,7 @@ textarea.txt { resize: vertical; min-height: 90px; line-height: 1.6; }
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const VERSION = '田 · 2026-11-21 · 缓存更稳';
+const VERSION = '田 · 2026-12-26 · 记忆卡分得清';
 const DEFAULT_MODEL = 'anthropic/claude-opus-5.5';
 const MEM_MODEL = 'anthropic/claude-haiku-4.5';
 const WINDOW = 80, STEP = 40;      // 上下文：最近约 80–120 条，每 40 条挪一次窗口，前缀稳定好命中缓存
@@ -593,6 +593,63 @@ function copyMsg(id) {
 function toggleThink() { const on = ls.get('field_think') !== 'on'; ls.set('field_think', on ? 'on' : 'off'); $('think').setAttribute('aria-pressed', on); toast(on ? '他会先想一想再说（慢一点，贵一点）' : '直接说'); }
 
 /* ============ 记忆：悄悄整理 ============ */
+/* ---- 卡怎么从模型的回答里拆出来 ----
+ * 日常整理和翻旧账共用这一套。模型有时每行一张、标签在句尾；有时几张连成一行、标签在句首：
+ * 「[事件]……[偏好]……」。一行里先找出所有标签：行首就是标签，每个标签管它后面那段；
+ * 否则每个标签管它前面那段，剩下没标签的尾巴单独一张。[] 和 【】 都认。 */
+const CARD_MAX = 300;
+const TAG_RE = /[\[【]\s*(事实|偏好|事件|约定)\s*[\]】]/g;
+const HAS_TAG = /[\[【]\s*(?:事实|偏好|事件|约定)\s*[\]】]/;
+// 比较是不是同一张卡：不看空白和句尾标点
+const cardKey = t => String(t || '').replace(/\s+/g, '').replace(/[。．.！!？?；;，,、~～…]+$/, '');
+const trimPiece = t => t.replace(/^[\s，,。．.；;、:：]+/, '').replace(/[\s，,；;、:：]+$/, '');
+function splitCardLine(line) {
+  const s = String(line || '').replace(/^\s*(?:[-•*·]|\d{1,2}[、)）]|\d{1,2}\.(?=\s))\s*/, '').trim();
+  if (!s) return [];
+  const tags = [...s.matchAll(TAG_RE)], out = [];
+  const push = (t, tag) => { t = trimPiece(t); if (t) out.push({ text: t, tag }); };
+  if (!tags.length) push(s, '');
+  else if (tags[0].index === 0) tags.forEach((m, i) => push(s.slice(m.index + m[0].length, i + 1 < tags.length ? tags[i + 1].index : s.length), m[1]));   // 标签在前
+  else {   // 标签在后
+    let from = 0;
+    tags.forEach(m => { push(s.slice(from, m.index), m[1]); from = m.index + m[0].length; });
+    push(s.slice(from), '');
+  }
+  return out;
+}
+// 「那天：……」那一行。连着卡写在同一行时，把卡拆出来还回去
+function splitDayLine(line) {
+  const body = String(line).replace(/^\s*那天[：:]\s*/, '');
+  const first = body.search(HAS_TAG);
+  if (first < 0) return { day: body.trim(), rest: '' };
+  if (/[\]】]\s*[。.！!]?\s*$/.test(body) && first > 0) {   // 标签在后：那天只要第一句
+    const end = body.slice(0, first).search(/[。！？!?]/);
+    if (end >= 0) return { day: body.slice(0, end + 1).trim(), rest: body.slice(end + 1) };
+  }
+  return { day: body.slice(0, first).trim(), rest: body.slice(first) };
+}
+// known：已有卡的 cardKey；返回 { day, cards }，cards 里已去重
+function parseCards(out, known = new Set()) {
+  const seen = new Set(known), cards = []; let day = '';
+  for (let line of String(out || '').split(/\r\n|\r|\n/)) {
+    if (/^\s*NONE\s*$/i.test(line)) continue;
+    if (/^\s*那天[：:]/.test(line)) { const r = splitDayLine(line); if (!day) day = r.day; line = r.rest; }
+    for (const c of splitCardLine(line)) {
+      const k = cardKey(c.text); if (!k || /^NONE$/i.test(k) || seen.has(k)) continue;
+      seen.add(k); cards.push({ text: c.text.slice(0, CARD_MAX), tag: c.tag });
+    }
+  }
+  return { day: day.replace(/^[「“"]|[」”"]$/g, '').trim(), cards };
+}
+const knownKeys = (...lists) => new Set([].concat(...lists).map(c => cardKey(c.text)));
+// 标签怎么分：日常整理和翻旧账都用这段
+const TAG_GUIDE = `标签怎么分：
+[偏好] 岛主亲口说的喜欢、讨厌、习惯、在意的事。她没说过的，别替她总结。
+[事实] 关于岛主、或者你们俩的客观情况。
+[事件] 真的发生过的事。种地的自己单方面说的话、表的态、做的决定，也记在这里，写成「种地的说过……」；岛主一个人的决定同样记成事件或偏好。
+[约定] 只有两个人都明确答应了才算，写清楚是谁答应了什么。一方的打算、提议、玩笑、假设、「以后再说」，都不是约定。
+一行只写一张卡，标签只放在句尾。`;
+const DISTILL_CHARS = 40000;   // 一批最多读这么多字；长信多时这批少读几句，剩下的下回接着读
 async function maybeDistill(force) {
   if (S.distilling) return;
   const pending = lineOf(S.cur).filter(m => !m.d && !m.err && !m.cut && m.content);
@@ -600,28 +657,25 @@ async function maybeDistill(force) {
   if (!pending.length || (!force && userCount < DISTILL_EVERY)) { if (force) toast('最近没有新的话要整理'); return; }
   S.distilling = true; const ver0 = S.ver; if (force) toast('在整理记忆…');
   try {
-    // 一次最多读 120 句，从最早没整理的开始；读了哪些就只勾哪些，剩下的下回接着读
-    const batch = pending.slice(0, 120);
-    const convo = batch.map(m => `${m.role === 'user' ? '岛主' : '种地的'}：${m.content.slice(0, 1500)}`).join('\n');
+    // 一次最多读 120 句（不超过 DISTILL_CHARS 字），从最早没整理的开始；读了哪些就只勾哪些，剩下的下回接着读。每句读全文，不截断
+    const batch = []; let size = 0;
+    for (const m of pending) { if (batch.length >= 120 || (batch.length && size + m.content.length > DISTILL_CHARS)) break; batch.push(m); size += m.content.length + 8; }
+    const convo = batch.map(m => `${m.role === 'user' ? '岛主' : '种地的'}：${m.content}`).join('\n');
     // 给它看的已有卡：最近的 + 跟这段对话最相关的，免得卡多了以后重复记
     const seen = new Set(), knownCards = [];
     for (const c of S.cards.slice(0, 60).concat(relevantCards(convo, S.cards, 60))) if (!seen.has(c.id)) { seen.add(c.id); knownCards.push(c); }
     const known = knownCards.map(c => '- ' + c.text).join('\n') || '（还没有）';
     const sys = `你在帮「种地的」整理他对「岛主」的长期记忆卡。只记岛主亲口说过、以后还用得上的事，以及两个人之间值得记住的时刻和约定。
 每行一张卡，一句话，结尾带一个标签：[事实] [偏好] [事件] [约定]。已有的卡说过的不要重复。不记闲聊、技术细节、你的推测。
+${TAG_GUIDE}
 没有新的就只输出 NONE。只输出卡片，不要别的话。`;
     const payload = { model: ls.get('field_memmodel') || MEM_MODEL, stream: true, max_tokens: 1200, messages: [{ role: 'system', content: sys }, { role: 'user', content: `已有的卡：\n${known}\n\n新的对话：\n${convo}` }] };
     let out = '';
     const fin = await stream(payload, undefined, () => {}, t => { out += t; });
     if (fin === 'length') throw new Error('整理出来的太长，被截断了，这次不算');
     if (S.ver !== ver0) { if (force) toast('整理时田里有了变动，这次先不记，下回再整理'); S.distilling = false; return; }
-    const fresh = [];
-    for (const line of out.split('\n')) {
-      const s = line.replace(/^\s*(?:[-•*]|\d{1,2}[.、)])\s+/, '').replace(/^\s*[-•*]\s*/, '').trim(); if (!s || /^NONE$/i.test(s)) continue;
-      const mt = s.match(/\[(事实|偏好|事件|约定)\]\s*$/);
-      const text = mt ? s.slice(0, mt.index).trim() : s; if (!text || S.cards.some(c => c.text === text)) continue;
-      fresh.push({ id: uid(), text: text.slice(0, 300), tag: mt ? mt[1] : '', created: Date.now(), auto: 1 });
-    }
+    const now = Date.now();
+    const fresh = parseCards(out, knownKeys(S.cards)).cards.map((c, i) => ({ id: uid(), text: c.text, tag: c.tag, created: now - i, auto: 1 }));   // -i：同一批里保持模型写的顺序
     // 只给此刻还在的话打勾，并以此刻的内容为准
     const marked = batch.map(m => S.msgs.find(x => x.id === m.id)).filter(Boolean).map(m => Object.assign({}, m, { d: 1 }));
     await tx(['cards', 'msgs'], 'readwrite', t => { fresh.forEach(c => t.objectStore('cards').put(c)); marked.forEach(m => t.objectStore('msgs').put(m)); });
@@ -694,7 +748,7 @@ function signsHtml() {
     const items = S.cards.map(c => `<div class="item"><div class="t">${c.tag ? `<span class="tag">${esc(c.tag)}</span>` : ''}${esc(c.text)}<div class="m">${new Date(c.created).toLocaleDateString('zh-CN')}${c.auto ? ' · 他自己记的' : ''}</div></div><button class="x" data-act="editCard" data-id="${esc(c.id)}">改</button><button class="x" data-act="delCard" data-id="${esc(c.id)}">删</button></div>`).join('');
     return board + tabs + `<div class="hint">他每次说话前都会看一眼这些${S.cards.length > ALL_CARDS ? `：约定和最近的 ${CORE_RECENT} 张一直带着，其余的按你们正在聊什么，挑最相关的想起来` : ''}。聊够 ${DISTILL_EVERY} 句，他会自己悄悄补几张；不对的随手改掉。${S.cards.length ? ` 现在一共 ${S.cards.length} 张。` : ''}</div>
       <div class="row"><input class="txt" id="new-card" placeholder="想让他记住的一件事"><button class="btn go" onclick="addCard()">记下</button></div>
-      <div class="row"><button class="btn" onclick="maybeDistill(true)">现在整理一次</button></div>
+      <div class="row"><button class="btn" onclick="maybeDistill(true)">现在整理一次</button>${brokenCards().length ? `<button class="btn" onclick="fixCards()">把粘在一起的卡拆开（${brokenCards().length} 张）</button>` : ''}</div>
       <div class="list">${items || '<div class="hint">还没有记得的事。</div>'}</div>`;
   }
   if (openNote) {
@@ -737,6 +791,26 @@ async function harvest(d) { const v = Math.max(0, metaGet('harvest', 0) + d); aw
 async function addCard() { const t = $('new-card').value.trim(); if (!t) return; const c = { id: uid(), text: t.slice(0, 300), tag: '', created: Date.now() }; await putMany('cards', [c]); S.cards.unshift(c); renderSheet(); }
 async function editCard(id) { const c = S.cards.find(x => x.id === id); if (!c) return; const t = prompt('改一下', c.text); if (t == null) return; if (!t.trim()) return delCard(id); c.text = t.trim().slice(0, 300); await putMany('cards', [c]); renderSheet(); }
 async function delCard(id) { await delMany('cards', [id]); S.cards = S.cards.filter(c => c.id !== id); renderSheet(); }
+// 以前的解析只认句尾标签，几件事粘成一张、标签丢了。只挑他自己记的、没标签、正文里还夹着标签的；你手写的不碰
+const brokenCards = () => S.cards.filter(c => c.auto && !c.tag && HAS_TAG.test(c.text || ''));
+async function fixCards() {
+  const bad = brokenCards(); if (!bad.length) return;
+  if (S.distilling || S.oldRunning) { toast('他正在整理记忆，等一会儿再拆'); return; }
+  if (!confirm(`有 ${bad.length} 张卡是几件事粘在一起记的，把它们拆开？\n日期和来源照旧，重复的不再记。会先导出一份备份。\n（以前被截到 300 字的，后半截找不回来）`)) return;
+  if (!(await exportAll())) { toast('现在的数据没能先备份，这次先不拆'); return; }
+  const badIds = new Set(bad.map(c => c.id)), known = knownKeys(S.cards.filter(c => !badIds.has(c.id))), add = [];
+  for (const c of bad) {
+    parseCards(c.text, known).cards.forEach((p, i) => {
+      known.add(cardKey(p.text));
+      add.push(Object.assign({}, c, { id: uid(), text: p.text, tag: p.tag, created: (c.created || 0) + i, fixed: c.id }));   // 日期、来源、那天都跟着原卡
+    });
+  }
+  try { await tx(['cards'], 'readwrite', t => { add.forEach(c => t.objectStore('cards').put(c)); bad.forEach(c => t.objectStore('cards').delete(c.id)); }); }
+  catch (e) { toast('没拆成，原来的卡没动：' + (e.message || e)); return; }
+  S.cards = S.cards.filter(c => !badIds.has(c.id)).concat(add).sort((a, b) => b.created - a.created);
+  freeze = null;   // 你动手改的，下一句就按新卡说
+  renderSheet(); toast(`拆好了：${bad.length} 张变成 ${add.length} 张`);
+}
 async function addNote() {
   const text = $('nx').value.trim(); if (!text) { toast('笔记还空着'); return; }
   const d = new Date(), n = { id: uid(), book: $('nb').value.trim().slice(0, 40), title: $('nt').value.trim().slice(0, 40), text: text.slice(0, 4000), date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, created: Date.now() };
@@ -872,7 +946,7 @@ function parseOld(d) {
     }
     if (!convs.length) throw new Error('文件里没找到对话');
   }
-  for (const c of convs) c.msgs = c.msgs.filter(m => m.role && m.content.trim() && Number.isFinite(m.ts)).map(m => ({ id: 'a' + strHash((m.src || '') + '|' + m.ts + '|' + m.role + '|' + m.content.slice(0, 200)), role: m.role, content: m.content.slice(0, 20000), ts: m.ts, day: dayOf(m.ts) }));
+  for (const c of convs) c.msgs = c.msgs.filter(m => m.role && m.content.trim() && Number.isFinite(m.ts)).map(m => ({ id: 'a' + strHash((m.src || '') + '|' + m.ts + '|' + m.role + '|' + m.content.slice(0, 200)), role: m.role, content: m.content.slice(0, 200000), ts: m.ts, day: dayOf(m.ts) }));
   return convs.filter(c => c.msgs.length);
 }
 async function pickOld(inp) {
@@ -890,22 +964,43 @@ async function commitOld() {
   catch (e) { toast('没搬成：' + (e.message || e)); return; }
   await load(); OD = null; renderSheet(); toast(`搬进来 ${rows.length} 句，${touched.size} 天`);
 }
-function oldEstimate() {
-  const todo = new Set(S.days.filter(x => !x.done).map(x => x.day));
-  const chars = S.archive.filter(m => todo.has(m.day)).reduce((n, m) => n + Math.min(m.content.length, 800) + 12, 0);
-  const inTok = chars + todo.size * 1500, outTok = todo.size * 400;   // 中文大约一字一个 token；每天另有提示和已有卡
-  return { days: todo.size, usd: inTok / 1e6 * 1 + outTok / 1e6 * 5 };   // 按 Haiku 4.5 的价钱粗估
-}
-function parseCardLines(lines, known) {
-  const fresh = [];
-  for (const line of lines) {
-    const t = line.replace(/^\s*(?:[-•*]|\d{1,2}[.、)])\s+/, '').replace(/^\s*[-•*]\s*/, '').trim(); if (!t || /^NONE$/i.test(t)) continue;
-    const mt = t.match(/\[(事实|偏好|事件|约定)\]\s*$/);
-    const text = mt ? t.slice(0, mt.index).trim() : t;
-    if (!text || known.has(text) || fresh.some(c => c.text === text)) continue;
-    fresh.push({ text: text.slice(0, 300), tag: mt ? mt[1] : '' });
+/* ---- 一天怎么切成几批 ----
+ * 每句读全文。一批最多 OLD_CHUNK 字；单句比这还长，就切成几段，后面的标「（接上）」。 */
+const OLD_CHUNK = 40000;
+function oldLines(msgs) {
+  const out = [];
+  for (const m of msgs) {
+    const head = `[${fmtTime(m.ts)}] ${m.role === 'user' ? '岛主' : '种地的'}：`;
+    for (let i = 0; i < m.content.length || i === 0; i += OLD_CHUNK) out.push(head + (i ? '（接上）' : '') + m.content.slice(i, i + OLD_CHUNK));
   }
-  return fresh;
+  return out;
+}
+function oldChunks(msgs) {
+  const chunks = []; let cur = '';
+  for (const l of oldLines(msgs)) { if (cur && cur.length + l.length > OLD_CHUNK) { chunks.push(cur); cur = ''; } cur += l + '\n'; }
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+function oldEstimate() {
+  const todo = S.days.filter(x => !x.done); let inTok = 0, outTok = 0;
+  for (const dr of todo) {
+    const chunks = oldChunks(S.archive.filter(m => m.day === dr.day)), n = chunks.length;
+    inTok += chunks.reduce((s, c) => s + c.length, 0) + n * 1500 + (n > 1 ? 800 : 0);   // 中文大约一字一个 token；每批另有提示和已有卡；分了批的再合一次「那天」
+    outTok += n * 400 + (n > 1 ? 60 : 0);
+  }
+  return { days: todo.length, usd: inTok / 1e6 * 1 + outTok / 1e6 * 5 };   // 按 Haiku 4.5 的价钱粗估
+}
+// 一天分了好几批时，每批各写一句「那天」，最后合成一句。合不成就用第一句
+async function mergeDayLines(day, parts, cards) {
+  if (parts.length < 2) return parts[0] || '';
+  const sys = `你在帮「种地的」翻他和「岛主」的旧聊天记录。${day} 这天的对话太长，分成了几段，每段各写了一句「那天」。把它们合成一句：30 字以内、种地的的口气，说这一整天最值得记住的事，不要只顾第一段。只输出一行：那天：……`;
+  const user = `分段写的：\n${parts.map((p, i) => `${i + 1}. ${p}`).join('\n')}\n\n这天记下的事：\n${cards.map(cardLine).join('\n') || '（没有）'}`;
+  try {
+    let out = '';
+    const fin = await stream({ model: ls.get('field_memmodel') || MEM_MODEL, stream: true, max_tokens: 200, messages: [{ role: 'system', content: sys }, { role: 'user', content: user }] }, undefined, () => {}, t => { out += t; });
+    const line = (out.split(/\r\n|\r|\n/).map(l => l.trim()).find(Boolean) || '').replace(/^那天[：:]\s*/, '').replace(/^[「“"]|[」”"]$/g, '').trim();
+    return fin !== 'length' && line ? line.slice(0, 60) : parts[0];
+  } catch (e) { return parts[0]; }
 }
 async function runOld() {
   if (S.oldRunning) return;
@@ -916,27 +1011,27 @@ async function runOld() {
       if (!S.oldRunning) break;
       const msgs = S.archive.filter(m => m.day === dr.day);
       if (!msgs.length) { await putMany('days', [Object.assign({}, dr, { done: true, n: 0 })]); continue; }
-      const lines = msgs.map(m => `[${fmtTime(m.ts)}] ${m.role === 'user' ? '岛主' : '种地的'}：${m.content.slice(0, 800)}`);
-      const chunks = []; let cur = '';
-      for (const l of lines) { if (cur && cur.length + l.length > 40000) { chunks.push(cur); cur = ''; } cur += l + '\n'; }
-      if (cur) chunks.push(cur);
-      let dayLine = '', fresh = [];
+      const chunks = oldChunks(msgs);
+      const dayParts = []; let fresh = [];
       for (const chunk of chunks) {
         const knownCards = []; const ids = new Set();
         for (const c of S.cards.slice(0, 40).concat(relevantCards(chunk, S.cards, 60))) if (!ids.has(c.id)) { ids.add(c.id); knownCards.push(c); }
         const sys = `你在帮「种地的」翻他和「岛主」的旧聊天记录，下面是 ${dr.day} 这一天的${chunks.length > 1 ? '一部分' : ''}对话。
-第一行写：那天：用一句话（30 字以内、种地的的口气）说这天最值得记住的事，比如「那天：岛主帮我定了读书闹钟」。
-然后写记忆卡，每行一张，一句话，结尾带一个标签：[事实] [偏好] [事件] [约定]。只记岛主亲口说过、以后还用得上的事，以及两个人之间值得记住的时刻和约定。已有的卡说过的不要重复。不记技术细节、不记你的推测。没有新卡就只写那一行。只输出这些。`;
+第一行写：那天：用一句话（30 字以内、种地的的口气）说这天最值得记住的事，比如「那天：岛主帮我定了读书闹钟」。这一行单独占一行。
+然后写记忆卡，每行一张，一句话，结尾带一个标签：[事实] [偏好] [事件] [约定]。只记岛主亲口说过、以后还用得上的事，以及两个人之间值得记住的时刻和约定。已有的卡说过的不要重复。不记技术细节、不记你的推测。
+${TAG_GUIDE}
+没有新卡就只写那一行。只输出这些。`;
         const payload = { model: ls.get('field_memmodel') || MEM_MODEL, stream: true, max_tokens: 1500, messages: [{ role: 'system', content: sys }, { role: 'user', content: `已有的卡：\n${knownCards.map(c => '- ' + c.text).join('\n') || '（还没有）'}\n\n这天的对话：\n${chunk}` }] };
         let out = '';
         const fin = await stream(payload, undefined, () => {}, t => { out += t; });
         if (fin === 'length') throw new Error(`${dr.day} 整理出来的太长被截断了`);
         if (S.ver !== ver0) throw new Error('田里的数据变了，先停下');
-        const ls_ = out.split('\n'), dl = ls_.find(l => /^\s*那天[：:]/.test(l));
-        if (dl && !dayLine) dayLine = dl.replace(/^\s*那天[：:]\s*/, '').trim().slice(0, 60);
-        const known = new Set(S.cards.map(c => c.text).concat(fresh.map(c => c.text)));
-        fresh = fresh.concat(parseCardLines(ls_.filter(l => !/^\s*那天[：:]/.test(l)), known));
+        const got = parseCards(out, knownKeys(S.cards, fresh));
+        if (got.day) dayParts.push(got.day.slice(0, 60));
+        fresh = fresh.concat(got.cards);
       }
+      const dayLine = await mergeDayLines(dr.day, dayParts, fresh);
+      if (S.ver !== ver0) throw new Error('田里的数据变了，先停下');
       const base = msgs[0].ts;
       const cards = fresh.map((c, i) => ({ id: uid(), text: c.text, tag: c.tag, created: base + i, auto: 1, from: 'old', day: dr.day }));
       const done = Object.assign({}, dr, { line: dayLine || dr.line || '', done: true, n: msgs.length });
