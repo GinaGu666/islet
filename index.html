@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" id="meta-theme" content="#E8EAE8">
+<meta name="theme-color" id="meta-theme" content="#E6EEF0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="islet">
@@ -82,17 +82,20 @@
 <div class="edit-bar hidden" id="edit-bar"><span>✎ 编辑消息 · 发送后将从这里重新生成</span><button class="x" type="button" onclick="cancelEdit()">取消</button></div>
 <div class="img-strip" id="img-strip"></div>
 <div class="input-bar" id="input-bar" style="display:none">
+  <button class="plus-btn" id="plus-btn" type="button" aria-label="更多" aria-expanded="false" aria-controls="plus-menu" onclick="togglePlus()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <div class="plus-menu" id="plus-menu" hidden>
   <button class="attach-btn" id="web-btn" type="button" aria-label="联网搜索" onclick="toggleWeb()">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>联网搜索<span class="state"></span>
   </button>
   <button class="attach-btn" type="button" aria-label="发图片或文件" onclick="document.getElementById('img-file').click()">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>图片或文件
   </button>
+  <button class="attach-btn" type="button" aria-label="语音通话" onclick="openVoiceCall()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l1.6 4.4-2.2 1.5a11 11 0 005.7 5.7l1.5-2.2L20 15v4a2 2 0 01-2.2 2A16.5 16.5 0 013 6.200A2 2 0 015 4z"/></svg>语音通话</button>
+  </div>
   <input type="file" id="img-file" accept="image/*,.pdf,.txt,.md,.markdown,.json,.csv,.tsv,.log,.docx,.js,.py,.ts,.html,.css,.xml,.yaml,.yml" multiple style="display:none" onchange="pickImgs(this)">
   <div class="input-wrap">
     <textarea id="msg-input" rows="1" placeholder="说点什么…" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
   </div>
-  <button class="attach-btn" type="button" aria-label="语音通话" onclick="openVoiceCall()">☎</button>
   <button class="send-btn" id="send-btn" onclick="onSend()" aria-label="发送">
     <svg id="send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
   </button>
@@ -278,10 +281,17 @@
   <div class="sheet">
     <div class="grabber"></div>
     <div class="sheet-head">
-      <div class="sheet-title serif">islet</div>
+      <div class="sheet-title">设置</div>
       <button class="sheet-x" id="setup-x" onclick="closeSettings()">×</button>
     </div>
+    <div class="set-tabs" id="set-tabs" role="tablist" aria-label="设置分组">
+      <button type="button" role="tab" id="set-tab-conn" data-set="conn" aria-controls="set-conn" aria-selected="false" onclick="setSettingsTab('conn')">连接</button>
+      <button type="button" role="tab" id="set-tab-chat" data-set="chat" aria-controls="set-chat" aria-selected="false" onclick="setSettingsTab('chat')">聊天</button>
+      <button type="button" role="tab" id="set-tab-look" data-set="look" aria-controls="set-look" aria-selected="false" onclick="setSettingsTab('look')">外观</button>
+      <button type="button" role="tab" id="set-tab-data" data-set="data" aria-controls="set-data" aria-selected="false" onclick="setSettingsTab('data')">数据</button>
+    </div>
     <div class="form">
+      <div class="set-group" id="set-conn" role="tabpanel" aria-labelledby="set-tab-conn" hidden>
       <div id="or-fields">
         <div class="field-label">OpenRouter API Key</div>
         <input class="field mono" id="api-key-input" type="password" placeholder="sk-or-..." autocomplete="off" spellcheck="false">
@@ -293,14 +303,16 @@
         <input class="field mono" id="memsrv-key-input" type="password" placeholder="门禁钥匙" autocomplete="off" spellcheck="false" style="margin-top:8px">
         <div class="mem-hint">填好后，可在角色的记忆设置里打开「记忆库 · 自由时间」。地址和钥匙只存在本机，不进备份。</div>
       </div>
-      <div class="field-label">System Prompt（可留空）</div>
-      <textarea class="field" id="system-input" placeholder="你是…"></textarea>
+      <button class="btn-primary" type="button" onclick="saveSetup()">保存连接</button>
+      <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
+      </div>
+      <div class="set-group" id="set-chat" role="tabpanel" aria-labelledby="set-tab-chat" hidden>
       <div class="toggle-row">
         <div>
           <div class="tg-main">显示思考过程</div>
           <div class="tg-sub">支持的模型会请求并展示推理</div>
         </div>
-        <label class="switch"><input type="checkbox" id="reason-toggle" checked><span class="slider"></span></label>
+        <label class="switch"><input type="checkbox" id="reason-toggle" checked onchange="saveChatSettings()"><span class="slider"></span></label>
       </div>
       <div class="field-label">思考力度（OpenRouter）</div>
       <div class="comp-tabs" id="effort-tabs" style="padding:6px 0 0">
@@ -319,7 +331,7 @@
           <div class="tg-main">让角色使用小工具</div>
           <div class="tg-sub">记忆卡、翻旧对话、打卡、名场面、读取公开 GitHub 代码</div>
         </div>
-        <label class="switch"><input type="checkbox" id="tools-toggle" checked><span class="slider"></span></label>
+        <label class="switch"><input type="checkbox" id="tools-toggle" checked onchange="saveChatSettings()"><span class="slider"></span></label>
       </div>
       <div class="field-label">模型每次看到的对话</div>
       <div class="comp-tabs" id="ctx-tabs" style="padding:6px 0 0">
@@ -329,7 +341,12 @@
         <button type="button" class="comp-tab" data-mode="400" onclick="setCtx(400)">400 条</button>
       </div>
       <div class="mem-hint">看得越多越连贯，也越贵。前缀有缓存兜着，翻三倍大约多花一倍不到。</div>
-      <div class="field-label">外观</div>
+      <div class="field-label">System Prompt（可留空）</div>
+      <textarea class="field" id="system-input" placeholder="你是…" onchange="saveChatSettings()"></textarea>
+      <div class="mem-hint">写完点一下别处就会保存。</div>
+      </div>
+      <div class="set-group" id="set-look" role="tabpanel" aria-labelledby="set-tab-look" hidden>
+      <div class="field-label">深浅</div>
       <div class="comp-tabs" id="theme-tabs" style="padding:6px 0 0">
         <button type="button" class="comp-tab" data-mode="auto" onclick="setTheme('auto')">跟随系统</button>
         <button type="button" class="comp-tab" data-mode="light" onclick="setTheme('light')">浅色</button>
@@ -358,7 +375,9 @@
         <button type="button" class="comp-tab" data-mode="sans" onclick="setAiFont('sans')">黑体</button>
         <button type="button" class="comp-tab" data-mode="mono" onclick="setAiFont('mono')">等宽</button>
       </div>
-      <div class="field-label">数据</div>
+      </div>
+      <div class="set-group" id="set-data" role="tabpanel" aria-labelledby="set-tab-data" hidden>
+      <div class="field-label">备份与导入</div>
       <div class="comp-tabs" style="padding:6px 0 0">
         <button type="button" class="comp-tab" onclick="exportBackup()">导出备份</button>
         <button type="button" class="comp-tab" onclick="document.getElementById('import-file').click()">导入备份</button>
@@ -374,9 +393,8 @@
       <input type="file" id="charimport-file" accept=".json,application/json" multiple style="display:none" onchange="importCharacterFile(this)">
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
-      <div class="tg-sub" style="padding:10px 2px 0;opacity:.6">islet · 2026-12-24 · 聊天扩容与备份校验</div>
-      <button class="btn-primary" onclick="saveSetup()">保存</button>
-      <div class="form-note">Key 只保存在本机浏览器，不会上传到任何服务器</div>
+      </div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-29 · 海岛配色 · 输入栏与设置分组 · 侧栏两列</div>
     </div>
   </div>
 </div>
@@ -847,6 +865,14 @@
   // 旧版「传话员」线路留在本机的设置；启动时清掉（门禁密码属于密钥，不该留着）
   const RETIRED_CC_KEYS = ['islet_provider', 'cc_base', 'cc_key', 'cc_model', 'cc_models', 'islet_cc_sys'];
   let webOn = false;
+  function togglePlus(open) {
+    const m = $('plus-menu'); if (open === undefined) open = m.hidden;
+    m.hidden = !open; $('plus-btn').setAttribute('aria-expanded', String(open));
+  }
+  document.addEventListener('click', e => {
+    if (e.target.closest('#plus-btn, #web-btn')) return;   // 开关联网时菜单留着，看得见变化
+    togglePlus(false);
+  });
   function toggleWeb() {
     webOn = !webOn;
     localStorage.setItem('islet_web', webOn ? 'on' : 'off');
@@ -957,7 +983,7 @@
     if (aiFont === 'serif') el.removeAttribute('data-aifont');
     else el.setAttribute('data-aifont', aiFont);
     const meta = document.getElementById('meta-theme');
-    if (meta) meta.content = effectiveTheme() === 'dark' ? '#1D2420' : '#E8EAE8';
+    if (meta) meta.content = effectiveTheme() === 'dark' ? '#14222C' : '#E6EEF0';
   }
   function setTheme(m) { themeMode = m; localStorage.setItem('islet_theme', m); applyTheme(); renderThemeTabs(); }
   function setFontSize(m) { fontSize = m; localStorage.setItem('islet_fontsize', m); applyTheme(); renderThemeTabs(); }
@@ -1810,7 +1836,7 @@
           <span style="font-size:12px;color:var(--accent);font-weight:600">${esc(item.who)}</span>
           <span style="font-size:11px;color:var(--ink-3)">${esc(item.date || '')}</span>
         </div>
-        <div style="font-size:14.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word">${escText}</div>
+        <div style="font-size:15px;line-height:1.6;white-space:pre-wrap;word-break:break-word">${escText}</div>
         ${escNote ? '<div style="font-size:12px;color:var(--ink-3);margin-top:4px;line-height:1.5">' + escNote + '</div>' : ''}
         <div style="display:flex;gap:8px;margin-top:6px">
           <button class="comp-del" type="button">编辑</button>
@@ -3967,8 +3993,29 @@
   }
 
   /* ---------- 设置 ---------- */
+  let settingsTab = 'look';
+  function setSettingsTab(k) {
+    settingsTab = k;
+    document.querySelectorAll('#set-tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.set === k)));
+    document.querySelectorAll('#setup-overlay .set-group').forEach(g => { g.hidden = g.id !== 'set-' + k; });
+    document.querySelector('#setup-overlay .form').scrollTop = 0;
+  }
+  // 开关和 System Prompt 改完就存；钥匙和地址要点「保存连接」
+  function saveChatSettings() {
+    systemPrompt = $('system-input').value.trim();
+    reasoningEnabled = $('reason-toggle').checked;
+    toolsEnabled = $('tools-toggle').checked;
+    localStorage.setItem('islet_tools', toolsEnabled ? 'on' : 'off');
+    localStorage.setItem('or_system', systemPrompt);
+    localStorage.setItem('or_reasoning', reasoningEnabled ? 'on' : 'off');
+  }
+  function connectionDirty() {
+    return $('api-key-input').value.trim() !== apiKey || $('notion-key-input').value.trim() !== notionKey ||
+      $('memsrv-url-input').value.trim().replace(/\/+$/, '') !== memSrvUrl() || $('memsrv-key-input').value.trim() !== memSrvKey();
+  }
   function openSettings(firstRun) {
     closeDrawer();
+    setSettingsTab(providerReady() ? settingsTab : 'conn');
     $('api-key-input').value = apiKey;
     $('notion-key-input').value = notionKey;
     $('memsrv-url-input').value = memSrvUrl();
@@ -3984,8 +4031,10 @@
     $('setup-x').style.visibility = (firstRun && !providerReady()) ? 'hidden' : 'visible';
     show('setup-overlay');
   }
-  function closeSettings() {
+  async function closeSettings() {
     if (!providerReady()) return;   // 首次运行还没填 Key，保持锁定
+    saveChatSettings();             // 输入框还没失焦就关掉时也别丢
+    if (connectionDirty() && await uiConfirm('连接里的改动还没保存', { sub: '要保存吗？选「取消」就保持原来的。', ok: '保存' })) { setSettingsTab('conn'); saveSetup(); return; }
     hide('setup-overlay');
   }
   function saveSetup() {
@@ -4004,12 +4053,7 @@
       setTimeout(memSyncAll, 500);
       shelfResetServer();
     }
-    systemPrompt = $('system-input').value.trim();
-    reasoningEnabled = $('reason-toggle').checked;
-    toolsEnabled = $('tools-toggle').checked;
-    localStorage.setItem('islet_tools', toolsEnabled ? 'on' : 'off');
-    localStorage.setItem('or_system', systemPrompt);
-    localStorage.setItem('or_reasoning', reasoningEnabled ? 'on' : 'off');
+    saveChatSettings();
     hide('setup-overlay');
     if (!wasReady && providerReady()) { showMain(); renderAll(); }
     renderDiaryStatus();

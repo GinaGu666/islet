@@ -115,20 +115,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
 
   :root {
-    --bg:        #E8EAE8;   /* 偏冷的浅灰，只留很淡的绿意 */
-    --card:      #F3F4F2;   /* 抽屉、弹层、输入框：同一冷灰里亮半档 */
-    --user:      #FFFFFF;   /* 你的气泡：整个界面里唯一一张白纸 */
-    --ink:       #29322D;   /* 深灰墨绿，保持阅读对比 */
-    --ink-2:     #5D6B62;
-    --ink-3:     #7A887F;
-    --accent:    #3D4D43;   /* 低饱和深灰绿：按钮、开关和链接 */
+    --bg:        #E6EEF0;   /* 偏冷的浅灰，只留很淡的绿意 */
+    --card:      #F8F6EF;   /* 抽屉、弹层、输入框：同一冷灰里亮半档 */
+    --user:      #FFFDF7;   /* 你的气泡：整个界面里唯一一张白纸 */
+    --ink:       #20303A;   /* 深灰墨绿，保持阅读对比 */
+    --ink-2:     #475C68;
+    --ink-3:     #566B77;
+    --accent:    #2C5168;   /* 低饱和深灰绿：按钮、开关和链接 */
     --on-accent: #FFFFFF;   /* 深灰绿上的字 */
-    --accent-weak: rgba(61,77,67,0.08);
-    --accent-line: rgba(61,77,67,0.30);
-    --line:      rgba(41,50,45,0.10);
-    --code-bg:   #DCE3DB;
-    --code-head: rgba(41,50,45,0.04);
-    --scrim:     rgba(41,50,45,0.36);
+    --accent-weak: rgba(44,81,104,0.09);
+    --accent-line: rgba(44,81,104,0.30);
+    --line:      rgba(32,62,80,0.13);
+    --code-bg:   #D9E5E9;
+    --code-head: rgba(32,62,80,0.04);
+    --scrim:     rgba(24,44,58,0.40);
     --user-ink:  var(--ink);
     --danger:    #A8473F;   /* 砖红：只给「删除」和「报错」的警示色 */
     --radius:    20px;
@@ -147,6 +147,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     --fs-ai:     16.5px;
     --fs-think:  12.5px;
     --fs-input:  17px;
+    --sea: #C9DDE3;
+    --lamp: #E3A63C;
     color-scheme: light;
   }
 
@@ -165,42 +167,46 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   /* 深色沿用冷灰绿：降低亮度，保留相同的层次关系 */
   :root[data-theme="dark"] {
-    --bg:        #1D2420;
-    --card:      #27302A;
-    --user:      #323E36;
-    --user-ink:  #E5EDE6;
-    --ink:       #E5EDE6;
-    --ink-2:     #A0AEA4;
-    --ink-3:     #738579;
-    --accent:    #D0DED3;
-    --on-accent: #1D2420;
-    --accent-weak: rgba(208,222,211,0.10);
-    --accent-line: rgba(208,222,211,0.30);
-    --line:      rgba(229,237,230,0.10);
-    --code-bg:   #151B17;
+    --bg:        #14222C;
+    --card:      #1E303C;
+    --user:      #2A4352;
+    --user-ink:  #ECEBE2;
+    --ink:       #E9E8DF;
+    --ink-2:     #AEBFC7;
+    --ink-3:     #8DA1AB;
+    --accent:    #F0CD86;
+    --on-accent: #1B2A33;
+    --accent-weak: rgba(240,205,134,0.11);
+    --accent-line: rgba(240,205,134,0.32);
+    --line:      rgba(205,225,235,0.12);
+    --code-bg:   #0F1A22;
     --code-head: rgba(229,237,230,0.05);
     --scrim:     rgba(0,0,0,0.5);
     --danger:    #E09189;
+    --sea: #1B3442;
+    --lamp: #F6D184;
     color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg:        #1D2420;
-      --card:      #27302A;
-      --user:      #323E36;
-      --user-ink:  #E5EDE6;
-      --ink:       #E5EDE6;
-      --ink-2:     #A0AEA4;
-      --ink-3:     #738579;
-      --accent:    #D0DED3;
-      --on-accent: #1D2420;
-      --accent-weak: rgba(208,222,211,0.10);
-      --accent-line: rgba(208,222,211,0.30);
-      --line:      rgba(229,237,230,0.10);
-      --code-bg:   #151B17;
+      --bg:        #14222C;
+      --card:      #1E303C;
+      --user:      #2A4352;
+      --user-ink:  #ECEBE2;
+      --ink:       #E9E8DF;
+      --ink-2:     #AEBFC7;
+      --ink-3:     #8DA1AB;
+      --accent:    #F0CD86;
+      --on-accent: #1B2A33;
+      --accent-weak: rgba(240,205,134,0.11);
+      --accent-line: rgba(240,205,134,0.32);
+      --line:      rgba(205,225,235,0.12);
+      --code-bg:   #0F1A22;
       --code-head: rgba(229,237,230,0.05);
       --scrim:     rgba(0,0,0,0.5);
       --danger:    #E09189;
+      --sea: #1B3442;
+      --lamp: #F6D184;
       color-scheme: dark;
     }
   }
@@ -229,8 +235,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .model-pill:active { border-color: var(--accent-line); }
   .pill-ava { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-family: var(--serif); font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .pill-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
-  .pill-name { font-size: 15.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .01em; }
-  .pill-sub { color: var(--ink-3); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill-name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .01em; }
+  .pill-sub { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pill-chev { color: var(--ink-3); flex-shrink: 0; display: flex; }
 
   .branch-bar { display: flex; align-items: center; gap: 8px; padding: 0 20px 6px; flex-shrink: 0; }
@@ -251,7 +257,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .chat::-webkit-scrollbar { width: 0; }
   .chat.streaming { scroll-behavior: auto; }   /* 流式期间每帧都在改 scrollTop，平滑滚动会跟它打架、画面发抖 */
   .chat.bulk .msg { animation: none; }         /* 整屏重建时别让几十条一起做入场动画 */
-  .load-more { align-self: center; flex-shrink: 0; background: var(--card); border: 1px solid var(--line); color: var(--ink-2); font-size: 12.5px; padding: 7px 16px; border-radius: 999px; cursor: pointer; font-family: inherit; }
+  .load-more { align-self: center; flex-shrink: 0; background: var(--card); border: 1px solid var(--line); color: var(--ink-2); font-size: 13px; padding: 7px 16px; border-radius: 999px; cursor: pointer; font-family: inherit; }
   .load-more:active { background: var(--accent-weak); color: var(--accent); }
   .msg { display: flex; flex-direction: column; max-width: 86%; animation: msg-in .3s ease both; }
   @keyframes msg-in { from { opacity: 0; transform: translateY(4px); } }
@@ -265,11 +271,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .meta-row { display: flex; align-items: center; gap: 2px; }
   .edit-btn { background: none; border: none; padding: 4px 5px 0; color: var(--ink-3); display: flex; align-items: center; opacity: .8; }
   .edit-btn:active { color: var(--accent); }
-  .edit-bar { display: flex; align-items: center; gap: 8px; margin: 0 14px; padding: 8px 12px; font-size: 12.5px; color: var(--ink-2); background: var(--accent-weak); border: 1px solid var(--accent-line); border-bottom: none; border-radius: 12px 12px 0 0; }
+  .edit-bar { display: flex; align-items: center; gap: 8px; margin: 0 14px; padding: 8px 12px; font-size: 13px; color: var(--ink-2); background: var(--accent-weak); border: 1px solid var(--accent-line); border-bottom: none; border-radius: 12px 12px 0 0; }
   .edit-bar.hidden { display: none; }
-  .edit-bar .x { margin-left: auto; background: none; border: none; color: var(--accent); font-size: 12.5px; font-weight: 600; padding: 2px 4px; }
+  .edit-bar .x { margin-left: auto; background: none; border: none; color: var(--accent); font-size: 13px; font-weight: 600; padding: 2px 4px; }
 
-  .ai-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-2); margin-bottom: 5px; }
+  .ai-eyebrow { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); margin-bottom: 5px; }
   .ai-eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
   .ava { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: #fff; flex-shrink: 0; font-family: var(--serif); }
   .tab-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
@@ -320,21 +326,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .cal-day.logged { background: var(--accent); color: var(--on-accent); font-weight: 600; box-shadow: 0 1px 4px rgba(0,0,0,.14); }
   .cal-day.logged.today { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.55), 0 1px 4px rgba(0,0,0,.14); }
   .cal-day.future { opacity: .3; pointer-events: none; }
-  .cal-foot { text-align: center; font-size: 11.5px; color: var(--ink-3); padding-top: 10px; }
+  .cal-foot { text-align: center; font-size: 12px; color: var(--ink-3); padding-top: 10px; }
   .habit-check { width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--accent-line); background: none; color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s, transform .1s; }
   .habit-check:active { transform: scale(.92); }
   .habit-check.done { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .habit-del { background: none; border: none; color: var(--ink-3); padding: 6px 2px; flex-shrink: 0; }
-  .habit-empty { text-align: center; color: var(--ink-3); padding: 30px 0 22px; font-size: 13.5px; }
+  .habit-empty { text-align: center; color: var(--ink-3); padding: 30px 0 22px; font-size: 14px; }
   .habit-add { margin: 14px 0 6px; align-self: flex-start; }
   .ai-eyebrow .name { font-weight: 600; color: var(--ink-2); }
-  .ai-eyebrow .model { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .ai-eyebrow .t { color: var(--ink-3); font-size: 11.5px; flex-shrink: 0; }
+  .ai-eyebrow .model { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .ai-eyebrow .t { color: var(--ink-3); font-size: 12px; flex-shrink: 0; }
 
   /* 工具调用记录：一行小字，像旁白 */
   .tool-log { display: flex; flex-direction: column; gap: 3px; margin: 0 0 8px; }
-  .tool-line { font-size: 12.5px; color: var(--ink-3); line-height: 1.5; padding-left: 15px; position: relative; overflow-wrap: break-word; }
-  .tool-line::before { content: '✦'; position: absolute; left: 0; top: 0; font-size: 10px; color: var(--accent); opacity: .7; }
+  .tool-line { font-size: 13px; color: var(--ink-3); line-height: 1.5; padding-left: 15px; position: relative; overflow-wrap: break-word; }
+  .tool-line::before { content: '✦'; position: absolute; left: 0; top: 0; font-size: 11px; color: var(--accent); opacity: .7; }
 
   /* 思考块 */
   .think { margin: 0 0 8px 14px; width: calc(100% - 14px); font: var(--fs-think)/1.6 var(--sans); color: var(--ink-3); }
@@ -389,15 +395,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .code-wrap pre { margin: 0; padding: 12px; overflow-x: auto; }
   .code-wrap pre::-webkit-scrollbar { height: 6px; }
   .code-wrap pre::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
-  .code-wrap code { background: none; padding: 0; font-size: 12.5px; line-height: 1.55; color: var(--ink); white-space: pre; }
+  .code-wrap code { background: none; padding: 0; font-size: 13px; line-height: 1.55; color: var(--ink); white-space: pre; }
 
   .cursor::after { content: ''; display: inline-block; width: 7px; height: 1.05em; background: var(--accent); margin-left: 2px; vertical-align: text-bottom; border-radius: 1px; animation: blink 1s steps(2) infinite; }
   @keyframes blink { 0%,50% { opacity: 1; } 50.01%,100% { opacity: 0; } }
 
   /* 断流提示 */
-  .broke { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 8px 12px; background: var(--accent-weak); border-radius: var(--radius-sm); font-size: 12.5px; color: var(--ink-2); }
+  .broke { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; padding: 8px 12px; background: var(--accent-weak); border-radius: var(--radius-sm); font-size: 13px; color: var(--ink-2); }
   .broke b { color: var(--accent); font-weight: 600; }
-  .broke button { background: var(--card); border: 1px solid var(--accent-line); color: var(--accent); font-size: 12.5px; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+  .broke button { background: var(--card); border: 1px solid var(--accent-line); color: var(--accent); font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
   .broke button:active { background: var(--accent); color: var(--on-accent); }
 
   /* 空状态 */
@@ -412,7 +418,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .empty-ava { width: 52px; height: 52px; border-radius: 50%; color: #fff; font-family: var(--serif); font-size: 24px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.10); }
   .empty-name { font-size: 21px; font-weight: 600; color: var(--ink); letter-spacing: .02em; margin-top: -2px; }
   .empty-mem { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin-top: 18px; max-width: 320px; background: none; border: none; padding: 0; cursor: pointer; font-family: inherit; }
-  .empty-mem-lbl { font-size: 11.5px; color: var(--ink-3); margin-right: 2px; }
+  .empty-mem-lbl { font-size: 12px; color: var(--ink-3); margin-right: 2px; }
   .empty-chip { font-size: 12px; color: var(--ink-2); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .empty-mem:active .empty-chip { border-color: var(--accent-line); }
 
@@ -443,7 +449,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .bear.b-think .bear-pic { background-image: var(--bear-think); animation: bear-tilt 2.2s ease-in-out infinite; }
   .bear.b-wave .bear-pic { background-image: var(--bear-wave); }
   .bear.b-hop .bear-pic { animation: bear-hop .55s cubic-bezier(.3,.7,.4,1); }
-  .bear-say { position: absolute; right: 50px; bottom: 40px; white-space: nowrap; font-size: 12.5px; line-height: 1.3; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; padding: 4px 9px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); opacity: 0; transform: translateY(4px); transition: opacity .18s, transform .18s; pointer-events: none; }
+  .bear-say { position: absolute; right: 50px; bottom: 40px; white-space: nowrap; font-size: 13px; line-height: 1.3; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; padding: 4px 9px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); opacity: 0; transform: translateY(4px); transition: opacity .18s, transform .18s; pointer-events: none; }
   .bear-say.show { opacity: 1; transform: none; }
   @keyframes bear-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.02, .98); } }
   @keyframes bear-tilt { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(3deg); } }
@@ -473,7 +479,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .img-strip .doc-chip { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent); max-width: 170px; }
   .doc-chip .doc-name { font-size: 12px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg-docs { display: flex; flex-direction: column; gap: 5px; margin-bottom: 6px; }
-  .msg-doc { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--card) 80%, transparent); font-size: 12.5px; }
+  .msg-doc { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--card) 80%, transparent); font-size: 13px; }
   .msg-doc .doc-name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .msg-doc .doc-sub { color: var(--ink-3); font-size: 11px; flex: none; }
   #msg-input { min-width:0; flex: 1; background: none; border: none; outline: none; color: var(--ink); font-size: var(--fs-input); font-family: inherit; resize: none; line-height: 1.5; max-height: 130px; min-height: 22px; }
@@ -529,7 +535,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .session-row:active { background: var(--accent-weak); }
   .session-row.sel { background: var(--accent-weak); }
   .sr-main { flex: 1; min-width: 0; }
-  .sr-title { font-size: 14.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sr-title { font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .session-row.sel .sr-title { color: var(--accent); font-weight: 600; }
   .sr-time { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
   .sr-btn { background: none; border: none; color: var(--ink-3); cursor: pointer; width: 30px; height: 30px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: 0; transition: opacity .15s; }
@@ -540,15 +546,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .sr-btn.pin-on { opacity: 1; color: var(--accent); }
   .list-empty-mini { padding: 30px 12px; text-align: center; color: var(--ink-3); font-size: 13px; }
   .drawer-foot { flex-shrink: 0; border-top: 1px solid var(--line); padding: 8px 12px calc(8px + var(--safe-bottom)); }
-  .foot-row { width: 100%; display: flex; align-items: center; gap: 10px; background: none; border: none; cursor: pointer; color: var(--ink-2); font-size: 14.5px; padding: 12px 8px; border-radius: 12px; }
+  .foot-row { width: 100%; display: flex; align-items: center; gap: 10px; background: none; border: none; cursor: pointer; color: var(--ink-2); font-size: 15px; padding: 12px 8px; border-radius: 12px; }
   .foot-row:active { background: var(--accent-weak); color: var(--accent); }
   .foot-row svg { width: 19px; height: 19px; }
 
   /* 设置表单 */
   .form { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 20px; display: flex; flex-direction: column; }
   .form > * { flex-shrink: 0; }   /* 别把 textarea 等压扁，超出就让 .form 滚动 */
-  .field-label { font-size: 11.5px; color: var(--ink-3); letter-spacing: .04em; text-transform: uppercase; margin-top: 14px; margin-bottom: 4px; }
-  .field { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); font-size: 14.5px; padding: 12px 14px; outline: none; font-family: inherit; transition: border-color .15s; }
+  .field-label { font-size: 12px; color: var(--ink-3); letter-spacing: .02em; margin-top: 14px; margin-bottom: 4px; }
+  .field { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); font-size: 15px; padding: 12px 14px; outline: none; font-family: inherit; transition: border-color .15s; }
   .field:focus { border-color: var(--accent-line); }
   textarea.field { resize: none; height: 84px; line-height: 1.5; }
   textarea.field.relationship { min-height: 84px; overflow: hidden; overflow-wrap: anywhere; }
@@ -557,7 +563,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   input.field[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: 46px; line-height: 1.4; text-align: left; }
   input.field[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
   .toggle-row { display: flex; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin-top: 16px; }
-  .toggle-row .tg-main { font-size: 14.5px; color: var(--ink); }
+  .toggle-row .tg-main { font-size: 15px; color: var(--ink); }
   .toggle-row .tg-sub { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
   .switch { position: relative; width: 46px; height: 27px; flex-shrink: 0; }
   .switch input { opacity: 0; width: 0; height: 0; }
@@ -567,20 +573,20 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .switch input:checked + .slider::before { transform: translateX(19px); }
   .btn-primary { background: var(--accent); color: var(--on-accent); border: none; border-radius: var(--radius-sm); font-size: 15px; font-weight: 600; padding: 13px; cursor: pointer; margin-top: 18px; transition: opacity .15s, transform .1s; }
   .btn-primary:active { transform: scale(.99); opacity: .92; }
-  .form-note { font-size: 11.5px; color: var(--ink-3); line-height: 1.5; margin-top: 12px; text-align: center; }
+  .form-note { font-size: 12px; color: var(--ink-3); line-height: 1.5; margin-top: 12px; text-align: center; }
 
   /* 模型选择 */
   .search-wrap { padding: 0 20px 8px; flex-shrink: 0; }
-  .search-box { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; outline: none; color: var(--ink); font-size: 14.5px; font-family: inherit; }
+  .search-box { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; outline: none; color: var(--ink); font-size: 15px; font-family: inherit; }
   .search-box:focus { border-color: var(--accent-line); }
   .model-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 12px 4px; }
-  .list-section { font-size: 11px; color: var(--ink-3); letter-spacing: .05em; text-transform: uppercase; padding: 12px 8px 6px; }
+  .list-section { font-size: 11px; color: var(--ink-3); letter-spacing: .02em; padding: 12px 8px 6px; }
   .model-row { display: flex; align-items: center; gap: 10px; padding: 11px 8px; border-radius: 12px; cursor: pointer; }
   .model-row:active, .model-row.sel { background: var(--accent-weak); }
   .mr-main { flex: 1; min-width: 0; }
-  .mr-name { font-size: 14.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mr-id { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-  .mr-badge { font-size: 10px; color: var(--accent); background: var(--accent-weak); border-radius: 6px; padding: 2px 6px; flex-shrink: 0; }
+  .mr-name { font-size: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mr-id { font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .mr-badge { font-size: 11px; color: var(--accent); background: var(--accent-weak); border-radius: 6px; padding: 2px 6px; flex-shrink: 0; }
   .mr-check { color: var(--accent); flex-shrink: 0; display: flex; opacity: 0; }
   .model-row.sel .mr-check { opacity: 1; }
   .route-panel { flex-shrink: 0; margin: 0 20px 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
@@ -593,11 +599,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .diary-share summary { cursor: pointer; color: var(--ink-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
   .diary-share-body { padding-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--serif); font-size: var(--fs-ai); line-height: 1.8; }
   .diary-status { position: relative; flex-shrink: 0; padding: 6px 48px; border-top: 1px solid var(--line); text-align: center; background: var(--bg); color: var(--ink-2); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
-  .diary-status small { display: block; color: var(--ink-3); font-size: 10px; }
+  .diary-status small { display: block; color: var(--ink-3); font-size: 11px; }
   .diary-status-dismiss { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-3); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
   .diary-status-dismiss:active { background: var(--card); color: var(--ink); }
   .diary-status-dismiss:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
-  .list-loading { padding: 16px; text-align: center; color: var(--ink-3); font-size: 12.5px; }
+  .list-loading { padding: 16px; text-align: center; color: var(--ink-3); font-size: 13px; }
 
   /* token 底栏 */
   .token-bar { flex-shrink: 0; text-align: center; font-size: 11px; color: var(--ink-3); padding: 5px 16px; background: var(--bg); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -611,25 +617,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .field-head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 16px; margin-bottom: 4px; }
   .field-head .field-label { margin: 0; }
   .field-head .count { font-size: 11px; color: var(--ink-3); }
-  .comp-del { background: none; border: none; color: var(--ink-3); font-size: 11.5px; cursor: pointer; padding: 2px 4px; }
+  .comp-del { background: none; border: none; color: var(--ink-3); font-size: 12px; cursor: pointer; padding: 2px 4px; }
   .comp-del:active { color: var(--accent); }
   .comp-tabs { display: flex; gap: 6px; padding: 0 20px 10px; overflow-x: auto; flex-shrink: 0; }
   .comp-tabs::-webkit-scrollbar { display: none; }
-  .comp-tab { flex-shrink: 0; background: var(--card); border: 1px solid var(--line); color: var(--ink-2); font-size: 13.5px; padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+  .comp-tab { flex-shrink: 0; background: var(--card); border: 1px solid var(--line); color: var(--ink-2); font-size: 14px; padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
   .comp-tab.sel { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   .comp-tab.comp-add { color: var(--accent); font-weight: 700; padding: 7px 12px; }
   .comp-tab .tab-x { margin-left: 6px; opacity: .45; font-weight: 400; }
   .comp-tab.sel .tab-x { opacity: .7; }
-  .lock-tag { font-size: 10px; color: var(--accent); background: var(--accent-weak); border-radius: 5px; padding: 1px 6px; margin-left: 6px; letter-spacing: .02em; text-transform: none; }
+  .lock-tag { font-size: 11px; color: var(--accent); background: var(--accent-weak); border-radius: 5px; padding: 1px 6px; margin-left: 6px; letter-spacing: .02em; text-transform: none; }
   textarea.field.tall { height: 160px; }
   textarea.field.mem { height: 120px; }
   textarea.field.persona { height: 110px; }
   .mem-divider { border: none; border-top: 1px solid var(--line); margin: 18px 0 2px; }
-  .mem-hint { font-size: 11.5px; color: var(--ink-3); line-height: 1.5; margin-top: 6px; }
-  .prev-cur { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); margin-bottom: 6px; }
+  .mem-hint { font-size: 12px; color: var(--ink-3); line-height: 1.5; margin-top: 6px; }
+  .prev-cur { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); margin-bottom: 6px; }
   .prev-cur span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .prev-cur button { flex: none; background: none; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink-3); font: inherit; font-size: 12px; padding: 3px 9px; }
-  .prev-row { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.45; padding: 8px 11px; margin-top: 6px; overflow-wrap: anywhere; }
+  .prev-row { display: block; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); font: inherit; font-size: 14px; line-height: 1.45; padding: 8px 11px; margin-top: 6px; overflow-wrap: anywhere; }
   .prev-row small { color: var(--ink-3); font-size: 11px; margin-left: 4px; }
   .distill-status { font-size: 12px; color: var(--accent); text-align: center; margin-top: 8px; min-height: 15px; }
   /* 记忆卡片 */
@@ -639,18 +645,18 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .mcard-pin { background: none; border: none; padding: 2px; color: var(--ink-3); flex: none; margin-top: 1px; cursor: pointer; }
   .mcard.pinned .mcard-pin { color: var(--accent); }
   .mcard-body { flex: 1; min-width: 0; cursor: pointer; }
-  .mcard-text { font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; color: var(--ink); }
+  .mcard-text { font-size: 14px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; color: var(--ink); }
   .mcard-date { font-size: 11px; color: var(--ink-3); margin-top: 2px; }
   .mcard-del { background: none; border: none; padding: 2px 4px; color: var(--ink-3); font-size: 16px; flex: none; cursor: pointer; }
   .mcard.archived .mcard-text { color: var(--ink-2); }
   .mcard-restore { background: none; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink-3); font: inherit; font-size: 12px; padding: 2px 8px; flex: none; cursor: pointer; margin-top: 1px; }
-  .mcard-empty { text-align: center; color: var(--ink-3); font-size: 12.5px; padding: 14px 0; line-height: 1.7; }
+  .mcard-empty { text-align: center; color: var(--ink-3); font-size: 13px; padding: 14px 0; line-height: 1.7; }
   /* 分层记忆库：分类筛选 / 标签 / 大事记 / 整理提案 */
   .mini-tab { flex-shrink: 0; background: var(--card); border: 1px solid var(--line); color: var(--ink-3); font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; font-family: inherit; }
   .mini-tab.sel { background: var(--accent-weak); border-color: var(--accent); color: var(--accent); font-weight: 600; }
   #mem-cat-tabs, #card-cat-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 6px; }
   #mem-cat-tabs::-webkit-scrollbar, #card-cat-tabs::-webkit-scrollbar { display: none; }
-  .mem-chip { display: inline-block; font-size: 10px; color: var(--accent); background: var(--accent-weak); border-radius: 4px; padding: 0 5px; }
+  .mem-chip { display: inline-block; font-size: 11px; color: var(--accent); background: var(--accent-weak); border-radius: 4px; padding: 0 5px; }
   #epi-list { max-height: 240px; overflow-y: auto; margin: 2px 0 6px; }
   #tidy-list { max-height: 52vh; overflow-y: auto; }
   .tidy-row { display: flex; gap: 10px; padding: 10px 2px; border-bottom: 1px dashed var(--line); cursor: pointer; }
@@ -658,14 +664,14 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .tidy-row.off { opacity: .42; }
   .tidy-check { flex: none; width: 20px; height: 20px; border: 1.5px solid var(--accent); border-radius: 6px; color: var(--accent); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
   .tidy-body { flex: 1; min-width: 0; }
-  .tidy-kind { font-size: 11.5px; color: var(--accent); font-weight: 600; margin-bottom: 3px; }
-  .tidy-old { font-size: 12.5px; color: var(--ink-3); text-decoration: line-through; line-height: 1.5; word-break: break-word; }
-  .tidy-keep { font-size: 12.5px; color: var(--ink); line-height: 1.5; word-break: break-word; }
+  .tidy-kind { font-size: 12px; color: var(--accent); font-weight: 600; margin-bottom: 3px; }
+  .tidy-old { font-size: 13px; color: var(--ink-3); text-decoration: line-through; line-height: 1.5; word-break: break-word; }
+  .tidy-keep { font-size: 13px; color: var(--ink); line-height: 1.5; word-break: break-word; }
   .tidy-new { font-size: 13px; color: var(--ink); line-height: 1.55; margin-top: 3px; word-break: break-word; }
   .hidden { display: none !important; }
 
   /* 日期分隔线 */
-  .day-sep { align-self: center; display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 11.5px; flex-shrink: 0; }
+  .day-sep { align-self: center; display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 12px; flex-shrink: 0; }
   .day-sep::before, .day-sep::after { content: ''; width: 34px; height: 1px; background: var(--line); }
 
   /* 长按消息菜单（移动端禁掉系统文本选择，改用自己的菜单） */
@@ -673,7 +679,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @media (hover: none) { .msg .bubble, .msg .ai-text, .msg .think-body-inner { -webkit-user-select: none; user-select: none; } }
   .msg.flash { animation: hitflash 1.7s ease; border-radius: var(--radius-sm); }
   @keyframes hitflash { 0% { background: var(--accent-weak); } 100% { background: transparent; } }
-  .mm-preview { font-size: 12.5px; color: var(--ink-3); padding: 2px 4px 10px; line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .mm-preview { font-size: 13px; color: var(--ink-3); padding: 2px 4px 10px; line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .mm-btn { width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 13px; font-size: 15px; color: var(--ink); cursor: pointer; margin-top: 8px; font-family: inherit; }
   .mm-btn:active { background: var(--accent-weak); }
   .mm-btn.danger { color: var(--danger); }
@@ -690,7 +696,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .hit-row { padding: 10px 8px; border-radius: 12px; cursor: pointer; }
   .hit-row:active { background: var(--accent-weak); }
   .hit-meta { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hit-snip { font-size: 13.5px; color: var(--ink); margin-top: 3px; word-break: break-all; line-height: 1.5; }
+  .hit-snip { font-size: 14px; color: var(--ink); margin-top: 3px; word-break: break-all; line-height: 1.5; }
   .hit-snip b { color: var(--accent); font-weight: 600; }
 
   /* 备份提醒 */
@@ -698,7 +704,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .backup-hint b { color: var(--accent); font-weight: 600; }
 
   /* 存储占用 */
-  .store-meter { font-size: 11.5px; color: var(--ink-3); margin-top: 10px; line-height: 1.5; }
+  .store-meter { font-size: 12px; color: var(--ink-3); margin-top: 10px; line-height: 1.5; }
   .store-bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 6px; overflow: hidden; }
   .store-fill { height: 100%; background: var(--accent); border-radius: 3px; }
 
@@ -709,8 +715,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .route-toast { position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%) translateY(-8px); max-width: min(88vw, 420px); background: var(--card); border: 1px solid rgba(210,160,74,.55); border-left: 3px solid #D2A04A; color: var(--ink); font-size: 13px; line-height: 1.55; padding: 10px 14px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.14); z-index: 100; opacity: 0; pointer-events: none; transition: opacity .22s, transform .22s; cursor: pointer; }
   .route-toast.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
   .route-toast b { font-weight: 600; }
-  .ai-eyebrow .note-tag { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: var(--accent-weak); color: var(--ink-2); flex-shrink: 0; }
-  .ai-eyebrow .routed { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(210,160,74,.16); border: 1px solid rgba(210,160,74,.45); color: #A87B2F; flex-shrink: 0; }
+  .ai-eyebrow .note-tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--accent-weak); color: var(--ink-2); flex-shrink: 0; }
+  .ai-eyebrow .routed { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(210,160,74,.16); border: 1px solid rgba(210,160,74,.45); color: #A87B2F; flex-shrink: 0; }
 
   /* 旧议事厅纪要：仅保留历史卡片的只读显示 */
   .council-card { border: 1px solid var(--accent-line); background: color-mix(in srgb, var(--accent-weak) 60%, var(--card)); border-radius: 14px; padding: 10px 13px; margin: 2px 0; font-size: 14px; }
@@ -721,11 +727,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .council-card summary { cursor: pointer; color: var(--ink-3); font-size: 12px; }
   .council-card .cc-raw p { margin: 6px 0; white-space: pre-wrap; }
   /* 活动：多角色同题竞技 */
-  .ar-btn { display: inline-block; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 8px 16px; font-size: 13.5px; cursor: pointer; }
+  .ar-btn { display: inline-block; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 8px 16px; font-size: 14px; cursor: pointer; }
   .ar-mini { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 3px 11px; font-size: 12px; cursor: pointer; }
   .ar-mini:disabled { opacity: .5; }
   .ar-primary { background: var(--accent-weak); border-color: var(--accent-line); font-weight: 600; width: 100%; margin-top: 10px; }
-  .ar-model { font-size: 10.5px; opacity: .55; margin-left: 4px; }
+  .ar-model { font-size: 11px; opacity: .55; margin-left: 4px; }
   .ar-theme { font-weight: 600; font-size: 15px; margin: 6px 0 10px; }
   #arena-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .ar-card { border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
@@ -733,15 +739,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .ar-verdict { border-color: rgba(210,160,74,.5); }
   .ar-st { margin-left: auto; }
   .ar-log-row { display: flex; align-items: center; gap: 8px; padding: 9px 2px; border-bottom: 1px solid var(--line); cursor: pointer; }
-  .ar-log-title { font-size: 13.5px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ar-log-title { font-size: 14px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ar-log-sub { font-size: 11px; opacity: .55; flex-shrink: 0; }
 
   /* 应用内弹窗（替代系统 alert / confirm / prompt）与轻提示 */
   #dlg-overlay { z-index: 60; }   /* 压在其他抽屉、面板之上 */
   #picker-overlay { z-index: 55; } /* 模型选择可能从记忆面板里被叫出来，要压在它上面 */
-  .dlg-msg { font-size: 15.5px; line-height: 1.6; color: var(--ink); padding: 6px 4px 2px; white-space: pre-wrap; word-break: break-word; }
-  .dlg-sub { font-size: 12.5px; line-height: 1.55; color: var(--ink-3); padding: 4px 4px 4px; white-space: pre-wrap; max-height: 55vh; overflow-y: auto; }
-  .dlg-field-label { display: block; margin: 10px 4px 4px; color: var(--ink-3); font-size: 12.5px; }
+  .dlg-msg { font-size: 15px; line-height: 1.6; color: var(--ink); padding: 6px 4px 2px; white-space: pre-wrap; word-break: break-word; }
+  .dlg-sub { font-size: 13px; line-height: 1.55; color: var(--ink-3); padding: 4px 4px 4px; white-space: pre-wrap; max-height: 55vh; overflow-y: auto; }
+  .dlg-field-label { display: block; margin: 10px 4px 4px; color: var(--ink-3); font-size: 13px; }
   .dlg-field-label[hidden] { display: none; }
   #dlg-input, #dlg-textarea { margin-top: 10px; }
   #dlg-input-label:not([hidden]) + #dlg-input { margin-top: 0; }
@@ -749,7 +755,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   #dlg-btns { margin-top: 6px; }
   .mm-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
   .mm-btn.primary:active { opacity: .9; }
-  .toast { position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%) translateY(-8px); max-width: min(88vw, 420px); background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 13.5px; line-height: 1.55; padding: 10px 16px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.14); z-index: 110; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; white-space: pre-wrap; word-break: break-word; }
+  .toast { position: fixed; top: calc(64px + var(--safe-top)); left: 50%; transform: translateX(-50%) translateY(-8px); max-width: min(88vw, 420px); background: var(--card); border: 1px solid var(--line); color: var(--ink); font-size: 14px; line-height: 1.55; padding: 10px 16px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.14); z-index: 110; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; white-space: pre-wrap; word-break: break-word; }
   .toast.show { opacity: 1; pointer-events: auto; transform: translateX(-50%) translateY(0); }
 
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
@@ -894,3 +900,48 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 #chat.guest-art { background:linear-gradient(var(--veil),var(--veil)),url("assets/guest-star.webp") center/cover }
 /* A distant window above other island views, with no tap interception. */
 body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var(--safe-top) + 5px); left:50%; width:5px; height:5px; border-radius:50%; background:#ffd67a; box-shadow:0 0 5px 2px #ffa738,0 0 14px 5px #ffb54370; opacity:var(--gs-light); pointer-events:none; z-index:99 }
+
+  /* 海岸：输入区是一片海，小熊坐在露出水面的小沙洲上 */
+  :root { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23C9DDE3' d='M0 12C30 4 58 5 92 10S160 17 200 11 268 3 306 8 362 15 390 9V20H0z'/%3E%3C/svg%3E"); --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%23EBDDC0' d='M0 24C18 20 30 9 56 6S100 5 114 12s12 9 18 12z'/%3E%3Cpath fill='none' stroke='%23CDB88F' stroke-width='1.3' stroke-linecap='round' d='M34 17q9-5 20-6M44 20q7-2 13-2'/%3E%3C/svg%3E"); }
+  :root[data-theme="dark"] { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%231B3442' d='M0 12C30 4 58 5 92 10S160 17 200 11 268 3 306 8 362 15 390 9V20H0z'/%3E%3C/svg%3E"); --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%236F6A58' d='M0 24C18 20 30 9 56 6S100 5 114 12s12 9 18 12z'/%3E%3Cpath fill='none' stroke='%238E876F' stroke-width='1.3' stroke-linecap='round' d='M34 17q9-5 20-6M44 20q7-2 13-2'/%3E%3C/svg%3E"); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%231B3442' d='M0 12C30 4 58 5 92 10S160 17 200 11 268 3 306 8 362 15 390 9V20H0z'/%3E%3C/svg%3E"); --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%236F6A58' d='M0 24C18 20 30 9 56 6S100 5 114 12s12 9 18 12z'/%3E%3Cpath fill='none' stroke='%238E876F' stroke-width='1.3' stroke-linecap='round' d='M34 17q9-5 20-6M44 20q7-2 13-2'/%3E%3C/svg%3E"); } }
+  .token-bar, .input-bar, .diary-status { background: var(--sea); border-top: 0; }
+  .token-bar { color: var(--ink-2); padding: 4px 16px 0; }
+  body.chat-on .bear-dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 18px; background: var(--wave) center / 100% 100% no-repeat; pointer-events: none; z-index: 1; }
+  body.chat-on .bear-dock::after { content: ''; position: absolute; right: 2px; bottom: 1px; width: 122px; height: 22px; background: var(--isle) center / 100% 100% no-repeat; pointer-events: none; z-index: 0; }
+  .bear { bottom: 13px; right: 26px; z-index: 5; }
+  .chat { padding-bottom: 44px; }
+
+  /* 输入栏：低频的三件事收进「＋」 */
+  .input-bar { position: relative; gap: 8px; padding-top: 7px; align-items: flex-end; }
+  .input-wrap { min-height: 44px; padding: 8px 16px; align-items: center; }
+  .send-btn, .plus-btn { width: 44px; height: 44px; }
+  .plus-btn { position: relative; flex-shrink: 0; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+  .plus-btn svg { width: 21px; height: 21px; transition: transform .18s; }
+  .plus-btn[aria-expanded="true"] svg { transform: rotate(45deg); }
+  .input-bar:has(#web-btn.web-on) .plus-btn::after { content: ''; position: absolute; right: 1px; top: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--lamp); border: 2px solid var(--sea); }
+  .plus-menu { position: absolute; left: 14px; bottom: calc(100% + 6px); z-index: 30; width: 216px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(20,44,60,.18); }
+  .plus-menu[hidden] { display: none; }
+  .plus-menu .attach-btn { width: 100%; min-height: 46px; gap: 12px; padding: 0 12px; border-radius: 12px; color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
+  .plus-menu .attach-btn:active { background: var(--accent-weak); }
+  .plus-menu .attach-btn svg { color: var(--ink-2); }
+  .plus-menu .state { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+  .plus-menu .state::after { content: '关'; }
+  #web-btn.web-on .state { color: var(--ink); background: color-mix(in srgb, var(--lamp) 32%, transparent); border-radius: 99px; padding: 2px 9px; }
+  #web-btn.web-on .state::after { content: '开'; }
+
+  /* 界面小字只用 11 / 12 / 13 / 14 / 15 五档，别再加半号 */
+
+  /* 侧栏功能：两列，把高度让给角色 */
+  .drawer-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; }
+  .foot-row { min-height: 44px; padding: 8px 10px; white-space: nowrap; }
+
+  /* 设置：四组 */
+  .set-tabs { display: flex; gap: 4px; margin: 0 20px 6px; padding: 4px; background: var(--accent-weak); border-radius: 14px; flex-shrink: 0; }
+  .set-tabs button { flex: 1; min-height: 40px; border: 0; border-radius: 11px; background: none; color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; }
+  .set-tabs button[aria-selected="true"] { background: var(--user); color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px rgba(20,44,60,.12); }
+  .set-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #setup-overlay .sheet { height: 88dvh; }
+  .set-group { display: flex; flex-direction: column; padding-bottom: 12px; }
+  .set-group[hidden] { display: none; }
+  .set-group > * { flex-shrink: 0; }
