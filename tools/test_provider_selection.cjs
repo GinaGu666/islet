@@ -46,7 +46,7 @@ async function app(storage) {
   assert.equal(a.directory[0].opts.headers, undefined, 'public directory gets no API key');
   assert.equal(a.directory[0].opts.credentials, 'omit');
   a.select('anthropic'); assert.equal(a.run(`modelRoute('${model}')`), 'anthropic');
-  assert(!a.w.document.getElementById('pill-sub').textContent.includes('Anthropic'), 'supplier is only shown inside the picker');
+  assert(!a.w.document.getElementById('model-chip-label').textContent.includes('Anthropic'), 'supplier is only shown inside the picker');
   assert.equal(a.run(`modelRoute('${other}')`), '', 'other models remain automatic');
   a.run(`isLoading=true`); a.select('amazon-bedrock');
   assert.equal(sel.value,'anthropic'); assert.equal(a.run(`modelRoute('${model}')`),'anthropic'); a.run('isLoading=false');

@@ -87,7 +87,7 @@
   <!-- 平时一层：＋、输入框、发送。打字时加 expanded，文字独占上层，模型按钮出现在下层 -->
   <div class="composer" id="composer">
     <button class="plus-btn" id="plus-btn" type="button" aria-label="更多" aria-expanded="false" aria-controls="plus-menu" onclick="togglePlus()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
-    <button class="model-chip" id="model-chip" type="button" onclick="openPicker()" aria-label="切换模型"><span id="pill-sub">OpenRouter</span></button>
+    <button class="model-chip" id="model-chip" type="button" onclick="openPicker()" aria-label="切换模型"><span id="model-chip-label">OpenRouter</span></button>
     <textarea id="msg-input" rows="1" placeholder="说点什么…" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
     <button class="send-btn" id="send-btn" onclick="onSend()" aria-label="发送">
       <svg id="send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
@@ -3867,7 +3867,7 @@
     renderDiaryStatus();
     const c = companions.length ? activeCompanion() : null;
     wlRoomSync();
-    const sub = $('pill-sub'), ava = $('pill-ava');
+    const sub = $('model-chip-label'), ava = $('pill-ava');
     if (c) {
       $('pill-name').textContent = c.name;
       if (sub) sub.textContent = prettyName(selectedModel);
@@ -10585,27 +10585,35 @@
   let composerTyping = false;
   let composerTouched = false;   // 手指正按在输入栏里
   let quietFocus = false;        // 这次聚焦是程序做的，不是她点的
+  let collapseTimer = null;      // 等着收起的那一次；同一时间只留一个
 
   function syncComposer() {
     const input = $('msg-input');
     const expanded = composerTyping || input.value !== '';
     if ($('composer').classList.contains('expanded') === expanded) return;
 
-    const wasAtBottom = isNearBottom();
     $('composer').classList.toggle('expanded', expanded);
     document.body.classList.toggle('composer-expanded', expanded);
     if (expanded) autoResize(input);        // 变宽了，行数可能变少
     else input.style.height = '';
-    if (wasAtBottom) jumpToBottom();        // 聊天区高度变了，原本在底部就留在底部
+    // 聊天区跟着变高变矮，滚动位置由下面的 keepChatAtBottom 处理
+  }
+  function cancelCollapse() {
+    clearTimeout(collapseTimer);
+    collapseTimer = null;
   }
   function startTyping() {
+    cancelCollapse();
     composerTyping = true;
     syncComposer();
   }
   // 点模型、＋、发送时，输入框会先失去焦点。如果马上收起，按钮会在手指底下挪走，点就落空了。
   // 所以手指还按着时不收，松手后再等一会儿，让点击先生效。
+  // 每次都从头计时：上一次留下的定时器不取消的话，会在这次松手后立刻触发。
   function stopTypingSoon() {
-    setTimeout(() => {
+    cancelCollapse();
+    collapseTimer = setTimeout(() => {
+      collapseTimer = null;
       if (composerTouched) return;
       if (document.activeElement === $('msg-input')) return;
       if (!$('plus-menu').hidden) return;
@@ -10613,23 +10621,56 @@
       syncComposer();
     }, 250);
   }
-  // 回复结束后把光标放回输入框，但不展开：她可能只是在看，没打算打字
+  // 回复结束后把光标放回输入框，方便用键盘的人接着打。
+  // 这不算她在打字，所以不展开；草稿还在的话 syncComposer 会保持两层。
   function focusInputQuietly() {
+    const input = $('msg-input');
+    const active = document.activeElement;
+
+    // 触屏上不放：键盘开着时光标本来就在；键盘收了说明她在看，不该再动
+    if (window.matchMedia && matchMedia('(pointer: coarse)').matches) return;
+    // 光标已经在这里，什么都不用做
+    if (active === input) return;
+    // 她正在别处输入，或者开着面板，不抢光标
+    if (active && active.matches('input, textarea, select, [contenteditable="true"]')) return;
+    if (document.querySelector('.overlay.show, dialog[open]')) return;
+
+    cancelCollapse();
+    composerTyping = false;
     quietFocus = true;
-    $('msg-input').focus();
+    input.focus();
     quietFocus = false;
+    syncComposer();
   }
   $('msg-input').addEventListener('focus', () => { if (!quietFocus) startTyping(); });
   $('msg-input').addEventListener('click', startTyping);   // 已经有光标时再点，不会触发 focus
   $('msg-input').addEventListener('input', startTyping);
   $('msg-input').addEventListener('blur', stopTypingSoon);
-  $('input-bar').addEventListener('pointerdown', () => { composerTouched = true; });
+  $('input-bar').addEventListener('pointerdown', () => {
+    composerTouched = true;
+    cancelCollapse();
+  });
   ['pointerup', 'pointercancel'].forEach(type => {
     document.addEventListener(type, () => {
       composerTouched = false;
       if (composerTyping) stopTypingSoon();
     });
   });
+
+  /* 聊天区的高度变了（输入框开合、多打了几行、挂上附件），原本在最底下就留在最底下。
+   * 用变化前的高度来算当时离底部多远。她往上翻了哪怕一点，就不动她的位置。 */
+  const AT_BOTTOM_PX = 8;
+  let lastChatHeight = 0;
+  function keepChatAtBottom() {
+    const chat = $('chat');
+    const height = chat.clientHeight;
+    if (height === lastChatHeight) return;
+    const distanceBefore = chat.scrollHeight - chat.scrollTop - lastChatHeight;
+    const wasVisible = lastChatHeight > 0;
+    lastChatHeight = height;
+    if (wasVisible && distanceBefore <= AT_BOTTOM_PX) jumpToBottom();
+  }
+  if (window.ResizeObserver) new ResizeObserver(keepChatAtBottom).observe($('chat'));
 
   function fitRelationshipField(el) {
     if (!el || !el.clientWidth) return;

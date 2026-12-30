@@ -281,7 +281,7 @@ function appendMessage(a, msg) {
   assert.deepEqual(json(ui.w.redraws), { branches: 1, diary: 1 });
   assert.equal(ui.w.document.getElementById('pill-name').textContent, 'Second');
   assert.equal(ui.run('selectedModel'), 'openai/test-model');
-  assert(ui.w.document.getElementById('pill-sub').textContent.includes('test-model'));
+  assert(ui.w.document.getElementById('model-chip-label').textContent.includes('test-model'));
   assert.equal(ui.w.document.getElementById('branch-label').textContent, '主线');
   assert.equal(ui.run('isLoading'), false);
   ui.run(`currentAbort=new AbortController(); setLoading(true); switchCompanion('c1')`);

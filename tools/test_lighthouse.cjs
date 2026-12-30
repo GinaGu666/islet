@@ -102,14 +102,15 @@ const path = require('node:path');
     const last=()=>p.evaluate(()=>JSON.stringify(calls.at(-1)));
     assert.doesNotMatch(await last(),/海风有点冷|旧版待送纸条|刚收到的纸条/);
     await p.evaluate(()=>{wlOpen();wlChat();});
-    assert.ok(await p.evaluate(()=>!$('wl-room').hidden));
+    await p.click('#plus-btn');   // 背景画在＋菜单里：像她那样点开，再真的点它
+    assert.ok(await p.isVisible('#wl-room'));
     assert.ok(await p.evaluate(()=>getComputedStyle($('chat')).backgroundImage.includes('/assets/lantern-art.webp')));
     const height = await p.evaluate(()=>$('chat').clientHeight);
-    await p.evaluate(()=>$('wl-room').click());
+    await p.click('#wl-room');
     assert.equal(await p.getAttribute('#wl-room','aria-pressed'),'false');
     assert.equal(await p.evaluate(()=>$('chat').clientHeight),height);
     assert.ok(!await p.evaluate(()=>$('chat').classList.contains('wl-wallpaper')));
-    await p.evaluate(()=>$('wl-room').click());
+    await p.click('#wl-room');
     assert.ok(await p.evaluate(()=>$('chat').classList.contains('wl-wallpaper')));
     await p.evaluate(()=>switchCompanion('a'));
     assert.ok(!await p.evaluate(()=>!$('wl-room').hidden));
