@@ -123,6 +123,34 @@ const distanceToBottom = page => page.evaluate(() => {
     assert.ok(!await isExpanded(phone.page));
     assert.deepEqual(phone.errors, []);
 
+    // 6. 触屏：收键盘（没有点任何东西，只是失焦）要立刻收起，不等定时器
+    await wait(400);
+    await phone.page.tap('#msg-input');
+    await wait(400);
+    assert.ok(await isExpanded(phone.page));
+    assert.ok(!await phone.page.evaluate(() => {
+      $('msg-input').blur();
+      return $('composer').classList.contains('expanded');
+    }));
+
+    // 手机上点模型：松手之后才失焦，再之后才有点击。点击送到前不能收
+    await phone.page.tap('#msg-input');
+    await wait(400);
+    const tapOrder = await phone.page.evaluate(async () => {
+      const chip = $('model-chip');
+      const expanded = () => $('composer').classList.contains('expanded');
+      const fire = type => chip.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerType: 'touch'}));
+      fire('pointerdown');
+      fire('pointerup');
+      $('msg-input').blur();
+      const beforeClick = expanded();
+      chip.click();
+      await new Promise(resolve => setTimeout(resolve, 30));
+      return {beforeClick, afterClick: expanded(), picker: $('picker-overlay').classList.contains('show')};
+    });
+    assert.deepEqual(tapOrder, {beforeClick: true, afterClick: false, picker: true});
+    assert.deepEqual(phone.errors, []);
+
     console.log('Composer checks passed');
   } finally {
     await browser.close();

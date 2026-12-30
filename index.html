@@ -408,7 +408,7 @@
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       </div>
-      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · 顶栏合成一行 · 模型移进输入框</div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · 收键盘时输入框立刻收起</div>
     </div>
   </div>
 </div>
@@ -10585,6 +10585,8 @@
   let composerTyping = false;
   let composerTouched = false;   // 手指正按在输入栏里
   let quietFocus = false;        // 这次聚焦是程序做的，不是她点的
+  let barReleasedAt = -1000;     // 上次在输入栏里松手的时间
+  let mouseHeld = false;         // 电脑上鼠标正按着：松开前页面挪动，点击会落空
   let collapseTimer = null;      // 等着收起的那一次；同一时间只留一个
 
   function syncComposer() {
@@ -10607,19 +10609,29 @@
     composerTyping = true;
     syncComposer();
   }
-  // 点模型、＋、发送时，输入框会先失去焦点。如果马上收起，按钮会在手指底下挪走，点就落空了。
-  // 所以手指还按着时不收，松手后再等一会儿，让点击先生效。
-  // 每次都从头计时：上一次留下的定时器不取消的话，会在这次松手后立刻触发。
+  // 该收就收。手指还按着、光标还在、＋菜单开着，都不收
+  function collapseIfDone() {
+    cancelCollapse();
+    if (composerTouched) return;
+    if (document.activeElement === $('msg-input')) return;
+    if (!$('plus-menu').hidden) return;
+    composerTyping = false;
+    syncComposer();
+  }
+  // 兜底：正常情况下点击一生效就收了，等不到点击时才靠它。
+  // 每次都从头计时，不取消上一次的话，会在这次松手后立刻触发。
   function stopTypingSoon() {
     cancelCollapse();
-    collapseTimer = setTimeout(() => {
-      collapseTimer = null;
-      if (composerTouched) return;
-      if (document.activeElement === $('msg-input')) return;
-      if (!$('plus-menu').hidden) return;
-      composerTyping = false;
-      syncComposer();
-    }, 250);
+    collapseTimer = setTimeout(collapseIfDone, 250);
+  }
+  // 输入框失去焦点，分两种：
+  // 1. 她点了模型、＋、发送：这时收起，按钮会从手底下挪走，点就落空，要等点击生效（见下面的 click）。
+  //    手机上失焦发生在松手之后，所以刚松手的那一小会儿也算。
+  // 2. 她收了键盘，或者点了别处：没有东西可点空，马上收，跟键盘一起退回去。
+  function onInputBlur() {
+    const justTouchedBar = composerTouched || performance.now() - barReleasedAt < 300;
+    if (justTouchedBar || mouseHeld) stopTypingSoon();
+    else collapseIfDone();
   }
   // 回复结束后把光标放回输入框，方便用键盘的人接着打。
   // 这不算她在打字，所以不展开；草稿还在的话 syncComposer 会保持两层。
@@ -10647,16 +10659,23 @@
   $('msg-input').addEventListener('focus', () => { if (!quietFocus) startTyping(); });
   $('msg-input').addEventListener('click', startTyping);   // 已经有光标时再点，不会触发 focus
   $('msg-input').addEventListener('input', startTyping);
-  $('msg-input').addEventListener('blur', stopTypingSoon);
+  $('msg-input').addEventListener('blur', onInputBlur);
   $('input-bar').addEventListener('pointerdown', () => {
     composerTouched = true;
     cancelCollapse();
   });
+  document.addEventListener('pointerdown', e => { mouseHeld = e.pointerType === 'mouse'; }, true);
   ['pointerup', 'pointercancel'].forEach(type => {
     document.addEventListener(type, () => {
+      if (composerTouched) barReleasedAt = performance.now();
       composerTouched = false;
+      mouseHeld = false;
       if (composerTyping) stopTypingSoon();
     });
+  });
+  // 点击已经送到按钮了，可以放心收。排到下一轮，让按钮自己的处理先跑完
+  document.addEventListener('click', () => {
+    if (composerTyping) setTimeout(collapseIfDone, 0);
   });
 
   /* 聊天区的高度变了（输入框开合、多打了几行、挂上附件），原本在最底下就留在最底下。
