@@ -30,13 +30,13 @@
   <button class="icon-btn" id="drawer-toggle" title="Wonderland 地图" onclick="openDrawer()" aria-label="Wonderland 地图">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path stroke-linejoin="round" d="M3 6.5l6-2.5 6 2.5 6-2.5v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20"/></svg>
   </button>
-  <button class="model-pill" id="model-pill" onclick="openPicker()" aria-label="切换模型">
+  <!-- 中间：头像、名字、当前分支。点开是分支列表；换模型在输入框里（#model-chip） -->
+  <button class="chat-title" id="chat-title" type="button" onclick="openBranches()" aria-label="切换对话分支">
     <span class="pill-ava" id="pill-ava">✦</span>
     <span class="pill-text">
       <span class="pill-name serif" id="pill-name">模型</span>
-      <span class="pill-sub" id="pill-sub">OpenRouter</span>
+      <span class="branch-line"><span id="branch-label">主线</span><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
     </span>
-    <span class="pill-chev"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></span>
   </button>
   <button hidden id="gs-lamp" onclick="wlOpen();wlPlace('guest')" aria-label="Guest Star">✦</button>
   <button class="icon-btn" title="搜索" onclick="openSearch()" aria-label="搜索消息">
@@ -44,16 +44,6 @@
   </button>
 </div>
 
-<div class="branch-bar place-tint" id="branch-bar" style="display:none">
-  <button class="branch-btn" type="button" onclick="openBranches()" aria-label="切换对话分支">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16M6 8c0 6 12 2 12 8v4"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="20" r="2"/></svg>
-    <span id="branch-label">主线</span><span aria-hidden="true">⌄</span>
-  </button>
-  <button id="wl-room" class="branch-btn" type="button" hidden onclick="wlToggleArt()" aria-pressed="true" aria-label="灯塔背景">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="M3 17l5-5 4 4 4-6 5 7"/></svg>背景
-  </button>
-  <button class="branch-btn" id="branch-fork-btn" type="button" onclick="forkAtEnd()">＋ 分支</button>
-</div>
 <div class="chat place-tint" id="chat" style="display:none"></div>
 <button class="to-bottom place-tint" id="to-bottom" type="button" aria-label="回到底部" onclick="scrollToBottom(true)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
 
@@ -81,23 +71,28 @@
 <div class="edit-bar place-tint hidden" id="edit-bar"><span>✎ 编辑消息 · 发送后将从这里重新生成</span><button class="x" type="button" onclick="cancelEdit()">取消</button></div>
 <div class="img-strip place-tint" id="img-strip"></div>
 <div class="input-bar place-tint" id="input-bar" style="display:none">
-  <button class="plus-btn" id="plus-btn" type="button" aria-label="更多" aria-expanded="false" aria-controls="plus-menu" onclick="togglePlus()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
   <div class="plus-menu" id="plus-menu" hidden>
-  <button class="attach-btn" id="web-btn" type="button" aria-label="联网搜索" onclick="toggleWeb()">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>联网搜索<span class="state"></span>
-  </button>
-  <button class="attach-btn" type="button" aria-label="发图片或文件" onclick="document.getElementById('img-file').click()">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>图片或文件
-  </button>
-  <button class="attach-btn" type="button" aria-label="语音通话" onclick="openVoiceCall()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l1.6 4.4-2.2 1.5a11 11 0 005.7 5.7l1.5-2.2L20 15v4a2 2 0 01-2.2 2A16.5 16.5 0 013 6.200A2 2 0 015 4z"/></svg>语音通话</button>
+    <button class="attach-btn" type="button" aria-label="发图片或文件" onclick="document.getElementById('img-file').click()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>图片或文件
+    </button>
+    <button class="attach-btn" type="button" aria-label="语音通话" onclick="openVoiceCall()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l1.6 4.4-2.2 1.5a11 11 0 005.7 5.7l1.5-2.2L20 15v4a2 2 0 01-2.2 2A16.5 16.5 0 013 6.200A2 2 0 015 4z"/></svg>语音通话</button>
+    <button class="attach-btn" id="web-btn" type="button" aria-label="联网搜索" onclick="toggleWeb()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>联网搜索<span class="state"></span>
+    </button>
+    <button class="attach-btn" id="wl-room" type="button" hidden onclick="wlToggleArt()" aria-pressed="true" aria-label="灯塔背景">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19l6-9 4 5.500 2.500-3.500L21 19z"/><circle cx="17" cy="6.500" r="2"/></svg>背景画<span class="state"></span>
+    </button>
   </div>
   <input type="file" id="img-file" accept="image/*,.pdf,.txt,.md,.markdown,.json,.csv,.tsv,.log,.docx,.js,.py,.ts,.html,.css,.xml,.yaml,.yml" multiple style="display:none" onchange="pickImgs(this)">
-  <div class="input-wrap">
+  <!-- 平时一层：＋、输入框、发送。打字时加 expanded，文字独占上层，模型按钮出现在下层 -->
+  <div class="composer" id="composer">
+    <button class="plus-btn" id="plus-btn" type="button" aria-label="更多" aria-expanded="false" aria-controls="plus-menu" onclick="togglePlus()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button class="model-chip" id="model-chip" type="button" onclick="openPicker()" aria-label="切换模型"><span id="pill-sub">OpenRouter</span></button>
     <textarea id="msg-input" rows="1" placeholder="说点什么…" oninput="autoResize(this)" onkeydown="handleKey(event)"></textarea>
+    <button class="send-btn" id="send-btn" onclick="onSend()" aria-label="发送">
+      <svg id="send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+    </button>
   </div>
-  <button class="send-btn" id="send-btn" onclick="onSend()" aria-label="发送">
-    <svg id="send-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-  </button>
 </div>
 <div class="img-viewer" id="img-viewer" onclick="this.classList.remove('show')"><img id="img-viewer-img" alt=""></div>
 
@@ -413,7 +408,7 @@
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       </div>
-      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · Wonderland 中性底色 · 各山头底边与按钮色</div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · 顶栏合成一行 · 模型移进输入框</div>
     </div>
   </div>
 </div>
@@ -893,7 +888,7 @@
     m.hidden = !open; $('plus-btn').setAttribute('aria-expanded', String(open));
   }
   document.addEventListener('click', e => {
-    if (e.target.closest('#plus-btn, #web-btn')) return;   // 开关联网时菜单留着，看得见变化
+    if (e.target.closest('#plus-btn, #web-btn, #wl-room')) return;   // 开关联网和背景画时菜单留着，看得见变化
     togglePlus(false);
   });
   function toggleWeb() {
@@ -2317,7 +2312,6 @@
 
   function showMain() {
     $('header').style.display = 'flex';
-    $('branch-bar').style.display = 'flex';
     $('chat').style.display = 'flex';
     $('input-bar').style.display = 'flex'; document.body.classList.add('chat-on');
     if (!currentId) ensureSession();
@@ -2549,8 +2543,11 @@
   function renderBranchBar() {
     if (!$('branch-label')) return;
     const rows = branchesOf(activeCompanionId);
-    $('branch-label').textContent = branchName(activeCompanionId, activeBranchFor(activeCompanionId)) + (rows.length > 1 ? ' · ' + rows.length + ' 条分支' : '');
-    $('branch-fork-btn').disabled = branchBusy || isLoading;
+    const current = activeBranchFor(activeCompanionId);
+    const total = rows.length > 1 ? ' · ' + rows.length + ' 条分支' : '';
+    $('branch-label').textContent = branchName(activeCompanionId, current) + total;
+    // 不在主线时，顶栏那行小字换成山头的颜色，提醒她现在在分支上
+    $('chat-title').classList.toggle('on-branch', current !== MAIN_BRANCH);
   }
   function openBranches() {
     if (branchBusy) return;
@@ -7059,6 +7056,7 @@
     editingIdx = null;
     const input = $('msg-input'); input.value = ''; input.style.height = '';
     $('edit-bar').classList.add('hidden');
+    syncComposer();
   }
 
   function onSend() { if (branchBusy) return; if (isLoading) { if (currentAbort) currentAbort.abort(); return; } if (reactionBusy) { toast('正在保存表情'); return; } sendMessage(); }
@@ -7964,6 +7962,7 @@
       }
     }
     input.value = ''; input.style.height = '';
+    syncComposer();
     ensureSession();
     let imgs = null, docs = null;
     if (pendingImgs.length) {
@@ -8150,7 +8149,7 @@
         wlAck(slate);
       }
     }
-    if (sid === currentId) $('msg-input').focus();
+    if (sid === currentId) focusInputQuietly();
     if (h.diaryRequests && h.diaryRequests.length) finishDiaryRequests(h, replyCompleted && !(myAbort && myAbort.signal.aborted));
   }
 
@@ -10579,6 +10578,59 @@
     const away = c.scrollHeight - c.scrollTop - c.clientHeight > c.clientHeight / 3;
     $('to-bottom').classList.toggle('show', away);
   }, { passive: true });
+  /* ---------- 输入框：一层 / 两层 ----------
+   * 平时一层；她开始打字就变两层，下层露出模型按钮。
+   * composerTyping 表示她正在用输入框：点进来、打字时为真，离开后为假。
+   * 只要里面还有草稿，就一直保持两层。 */
+  let composerTyping = false;
+  let composerTouched = false;   // 手指正按在输入栏里
+  let quietFocus = false;        // 这次聚焦是程序做的，不是她点的
+
+  function syncComposer() {
+    const input = $('msg-input');
+    const expanded = composerTyping || input.value !== '';
+    if ($('composer').classList.contains('expanded') === expanded) return;
+
+    const wasAtBottom = isNearBottom();
+    $('composer').classList.toggle('expanded', expanded);
+    document.body.classList.toggle('composer-expanded', expanded);
+    if (expanded) autoResize(input);        // 变宽了，行数可能变少
+    else input.style.height = '';
+    if (wasAtBottom) jumpToBottom();        // 聊天区高度变了，原本在底部就留在底部
+  }
+  function startTyping() {
+    composerTyping = true;
+    syncComposer();
+  }
+  // 点模型、＋、发送时，输入框会先失去焦点。如果马上收起，按钮会在手指底下挪走，点就落空了。
+  // 所以手指还按着时不收，松手后再等一会儿，让点击先生效。
+  function stopTypingSoon() {
+    setTimeout(() => {
+      if (composerTouched) return;
+      if (document.activeElement === $('msg-input')) return;
+      if (!$('plus-menu').hidden) return;
+      composerTyping = false;
+      syncComposer();
+    }, 250);
+  }
+  // 回复结束后把光标放回输入框，但不展开：她可能只是在看，没打算打字
+  function focusInputQuietly() {
+    quietFocus = true;
+    $('msg-input').focus();
+    quietFocus = false;
+  }
+  $('msg-input').addEventListener('focus', () => { if (!quietFocus) startTyping(); });
+  $('msg-input').addEventListener('click', startTyping);   // 已经有光标时再点，不会触发 focus
+  $('msg-input').addEventListener('input', startTyping);
+  $('msg-input').addEventListener('blur', stopTypingSoon);
+  $('input-bar').addEventListener('pointerdown', () => { composerTouched = true; });
+  ['pointerup', 'pointercancel'].forEach(type => {
+    document.addEventListener(type, () => {
+      composerTouched = false;
+      if (composerTyping) stopTypingSoon();
+    });
+  });
+
   function fitRelationshipField(el) {
     if (!el || !el.clientWidth) return;
     el.style.height = 'auto';

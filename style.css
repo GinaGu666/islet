@@ -231,20 +231,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .icon-btn { background: none; border: none; cursor: pointer; color: var(--ink-2); width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s, color .15s; }
   .icon-btn:active { background: var(--accent-weak); color: var(--accent); }
   .icon-btn svg { width: 20px; height: 20px; }
-  /* 顶栏胶囊：角色是主角，模型名只是脚注。头像在左，名字用衬线，模型名压成一行小字 */
-  .model-pill { flex: 1; min-width: 0; margin: 0 auto; max-width: 320px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px 5px 6px; display: flex; align-items: center; justify-content: center; gap: 9px; cursor: pointer; color: var(--ink); font-size: 14px; text-align: left; box-shadow: 0 1px 3px rgba(43,42,40,0.04); transition: border-color .15s; }
-  .model-pill:active { border-color: var(--accent-line); }
+  /* 顶栏中间：头像在左，名字用衬线，下面一行小字是当前分支 */
+  .chat-title { flex: 1; min-width: 0; min-height: 44px; padding: 2px 6px; display: flex; align-items: center; justify-content: center; gap: 10px; background: none; border: none; border-radius: 14px; color: var(--ink); font-size: 14px; text-align: left; cursor: pointer; }
+  .chat-title:active { background: var(--accent-weak); }
+  .branch-line { display: flex; align-items: center; gap: 3px; min-width: 0; margin-top: 2px; font-size: 12px; color: var(--ink-3); }
+  .branch-line svg { flex-shrink: 0; }
+  .chat-title.on-branch .branch-line { color: var(--accent); font-weight: 600; }
   .pill-ava { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; font-family: var(--serif); font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .pill-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
   .pill-name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: .01em; }
-  .pill-sub { color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pill-chev { color: var(--ink-3); flex-shrink: 0; display: flex; }
 
-  .branch-bar { display: flex; align-items: center; gap: 8px; padding: 0 20px 6px; flex-shrink: 0; }
-  .branch-btn { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 36px; border: none; background: none; color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; }
-  .branch-btn:first-child { flex: 1; text-align: left; }
-  .branch-btn:disabled { opacity: .45; cursor: default; }
-  .branch-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
   #branch-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .branch-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
   .branch-row.sel { background: var(--accent-weak); border-radius: 12px; }
@@ -473,8 +469,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @media (prefers-reduced-motion: reduce) { .pn svg { animation: none; transform: none; } .pn.pulled svg { animation: none; opacity: 0; } }
   :root { --bear-idle: url("assets/bear-idle.png"); --bear-blink: url("assets/bear-blink.png"); --bear-think: url("assets/bear-think.png"); --bear-wave: url("assets/bear-wave.png"); }
   .input-bar { display: flex; align-items: flex-end; gap: 9px; padding: 8px 14px calc(12px + var(--safe-bottom)); background: var(--bg); flex-shrink: 0; border-top: 1px solid var(--line); }
-  .input-wrap { min-width:0; flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 9px 16px; display: flex; align-items: flex-end; transition: border-color .15s; }
-  .input-wrap:focus-within { border-color: var(--accent-line); }
   #web-btn { transition: color .15s; }
   #web-btn.web-on { color: var(--accent); }
   .img-strip .doc-chip { display: flex; align-items: center; gap: 6px; height: 56px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, transparent); max-width: 170px; }
@@ -778,8 +772,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .voice-end { color: var(--ink-2); border-color: var(--line); font-weight: 500; }
 
   #wl-room[hidden] { display:none; }
-  #wl-room { flex:none; gap:4px; padding:0 5px; }
-  #wl-room[aria-pressed=false] { opacity:.68; }
   /* The chat's own background stays still while messages scroll. Only the art is faded. */
   #chat.wl-wallpaper {
     --veil:color-mix(in srgb,var(--bg) 81%,transparent);
@@ -912,13 +904,28 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
   .chat { padding-bottom: 44px; }
 
   /* 输入栏：低频的三件事收进「＋」 */
-  .input-bar { position: relative; gap: 8px; padding-top: 7px; align-items: flex-end; }
-  .input-wrap { min-height: 44px; padding: 8px 16px; align-items: center; }
-  .send-btn, .plus-btn { width: 44px; height: 44px; }
-  .plus-btn { position: relative; flex-shrink: 0; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+  .input-bar { position: relative; padding: 7px 12px calc(12px + var(--safe-bottom)); }
+  .composer { flex: 1; min-width: 0; display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; grid-template-areas: "plus text send"; align-items: end; column-gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 25px; transition: border-color .15s; }
+  .composer:focus-within { border-color: var(--accent-line); }
+  .composer #msg-input { grid-area: text; width: 100%; min-height: 40px; padding: 7px 6px; }
+  .plus-btn { grid-area: plus; }
+  .send-btn { grid-area: send; }
+  .plus-btn, .send-btn { width: 40px; height: 40px; }
+  .model-chip { grid-area: model; display: none; min-width: 0; max-width: 100%; height: 36px; margin: 2px 0; padding: 0 14px; justify-self: start; align-items: center; background: var(--accent-weak); border: 0; border-radius: 18px; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+  .model-chip:active { color: var(--accent); }
+  .model-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* 打字时两层：上层只有文字，下层是 ＋、模型、发送 */
+  .composer.expanded { grid-template-areas: "text text text" "plus model send"; row-gap: 2px; padding: 6px; }
+  .composer.expanded .model-chip { display: flex; }
+  .composer.expanded #msg-input { padding: 6px 10px; }
+  .composer-expanded .to-bottom { bottom: calc(152px + var(--safe-bottom)); }
+
+  .plus-btn { position: relative; border: 0; background: none; color: var(--ink-2); border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
+  .plus-btn:active { background: var(--accent-weak); }
   .plus-btn svg { width: 21px; height: 21px; transition: transform .18s; }
   .plus-btn[aria-expanded="true"] svg { transform: rotate(45deg); }
-  .input-bar:has(#web-btn.web-on) .plus-btn::after { content: ''; position: absolute; right: 1px; top: 1px; width: 10px; height: 10px; border-radius: 50%; background: var(--lamp); border: 2px solid var(--sea); }
+  .input-bar:has(#web-btn.web-on) .plus-btn::after { content: ''; position: absolute; right: 3px; top: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--lamp); border: 2px solid var(--card); }
   .plus-menu { position: absolute; left: 14px; bottom: calc(100% + 6px); z-index: 30; width: 216px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(20,44,60,.18); }
   .plus-menu[hidden] { display: none; }
   .plus-menu .attach-btn { width: 100%; min-height: 46px; gap: 12px; padding: 0 12px; border-radius: 12px; color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
@@ -926,8 +933,8 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
   .plus-menu .attach-btn svg { color: var(--ink-2); }
   .plus-menu .state { margin-left: auto; font-size: 12px; color: var(--ink-3); }
   .plus-menu .state::after { content: '关'; }
-  #web-btn.web-on .state { color: var(--ink); background: color-mix(in srgb, var(--lamp) 32%, transparent); border-radius: 99px; padding: 2px 9px; }
-  #web-btn.web-on .state::after { content: '开'; }
+  :is(#web-btn.web-on, #wl-room[aria-pressed="true"]) .state { color: var(--ink); background: color-mix(in srgb, var(--lamp) 32%, transparent); border-radius: 99px; padding: 2px 9px; }
+  :is(#web-btn.web-on, #wl-room[aria-pressed="true"]) .state::after { content: '开'; }
 
   /* 界面小字只用 11 / 12 / 13 / 14 / 15 五档，别再加半号 */
 
@@ -989,7 +996,7 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
      body 的 data-place 由 index.html 的 syncPlaceColor() 写入；码头没有单独一套，直接用公共色。
      html 的 data-tone 是实际生效的深浅（light / dark），由 applyTheme() 写入。 */
   .place-tint { color: var(--ink); }
-  .chat, .branch-bar { background: var(--bg); }   /* 自己铺底色，不然会透出 body 的公共色 */
+  .chat { background: var(--bg); }   /* 自己铺底色，不然会透出 body 的公共色 */
 
   /* 小岛：雾蓝的海，暖白的沙洲。只有这里连底色和文字也是自己的蓝，别的山头都用中性底色 */
   :root[data-tone="light"] body[data-place="isle"] .place-tint {
