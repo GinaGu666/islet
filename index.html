@@ -3460,10 +3460,22 @@
   let islePick = false;
   function homeMoved(c) { return !!(c.lighthouse?.moved || c.bittersweet?.moved || c.blueHour?.moved || c.guestStar?.moved); }
   function isleOwner() {
-    const kept = companions.find(c => c.isle);
+    const kept = companions.find(c => c.isle && !homeMoved(c));
     if (kept) return kept;
     const named = companions.filter(c => !homeMoved(c) && /^saturn$/i.test((c.name || '').trim()));
     return named.length === 1 ? named[0] : undefined;
+  }
+  // 小岛是主人的家，不再搬进别的山头
+  function isleStays(c) {
+    if (c !== isleOwner()) return false;
+    toast('「' + c.name + '」住在小岛，不搬去别处');
+    return true;
+  }
+  // 换人会中断正在生成的回复，也会把输入框里的草稿和附件带过去，所以先拦住
+  function canLeaveChat(cid) {
+    if (isLoading || voiceCall || branchBusy) { toast('请先结束当前操作'); return false; }
+    if (activeCompanionId !== cid && ($('msg-input').value.trim() || editingIdx != null || pendingImgs.length || pendingDocs.length)) { toast('原聊天还有草稿，请先处理'); return false; }
+    return true;
   }
   function atDock(c) { return c !== isleOwner() && !homeMoved(c); }
   function placeOf(c) {
@@ -3483,7 +3495,8 @@
   }
   function mapVisit(cid) {
     if (!companions.some(c => c.id === cid)) return;
-    if (branchBusy) return toast('请先结束当前操作');
+    if (cid === activeCompanionId && wlVisit !== cid) return closeDrawer();   // 就在这段聊天里，收起地图就好
+    if (!canLeaveChat(cid)) return;
     wlVisit = null; switchCompanion(cid); wlRoomSync(); closeDrawer();
   }
   function mapGo(place) {
@@ -3503,15 +3516,18 @@
   }
   async function isleBind(cid) {
     const c = companions.find(x => x.id === cid);
-    if (!c || !await uiConfirm('让「' + c.name + '」住进小岛？', { sub: '只改进门的地方，聊天和记忆都不动。', ok: '住进小岛' })) return;
+    if (!c || !canLeaveChat(cid)) return;
+    if (!await uiConfirm('让「' + c.name + '」住进小岛？', { sub: '只改进门的地方，聊天和记忆都不动。', ok: '住进小岛' })) return;
     if (!companions.includes(c) || homeMoved(c) || isleOwner()) return;
-    c.isle = true;
-    if (!saveCompanions()) { delete c.isle; return; }
+    const old = companions.filter(x => x.isle);
+    old.forEach(x => delete x.isle); c.isle = true;
+    if (!saveCompanions()) { delete c.isle; old.forEach(x => x.isle = true); return; }
     mapVisit(c.id);
   }
   function saveCompanions() { return lsSet('islet_companions', localCompanionJSON(companions)); }
   function activeCompanion() { return companions.find(c => c.id === activeCompanionId) || companions[0]; }
   async function addCompanion() {
+    if (!$('memory-overlay').classList.contains('show') && !canLeaveChat(null)) return;   // 建好会直接进新角色的聊天
     const name = ((await uiPrompt('给新角色起个名字', '', { ok: '创建' })) || '').trim();
     if (!name) return;
     const c = { id: genId(), name, persona: '', mem: '', autoDistill: true };
@@ -7102,6 +7118,7 @@
   }
   async function guestMove(c) {
     const movingIn=!c.guestStar.moved;
+    if (movingIn && isleStays(c)) return;
     if (!await uiConfirm(movingIn?'正式搬入 Guest Star？':'搬回码头？',{
       sub:movingIn?'码头不再停 TA 的船。从地图或顶部的星光进门，随时可以搬回。':'以后从码头找 TA，聊天、记忆、账本和信件都会保留。'
     })) return;
@@ -7153,7 +7170,7 @@
     }
     if (!c) {
       panel.innerHTML='<p>把小屋的钥匙交给谁？改名、换模型，钥匙都跟着角色走。</p>';
-      for (const x of companions.filter(x=>!x.blueHour && !x.bittersweet && !x.lighthouse)) {
+      for (const x of companions.filter(x=>x!==isleOwner() && !x.blueHour && !x.bittersweet && !x.lighthouse)) {
         button(x.name+' · '+companionModel(x)+' · '+x.id,async()=>{
           if (!await uiConfirm('确认把 Guest Star 交给「'+x.name+'」？',{sub:'信格只投递给这个角色的主线。'})) return;
           if (!wlGuest || $('wl-overlay').hidden || guestOwner() || branchBusy || !companions.includes(x) || x.blueHour || x.bittersweet || x.lighthouse) return;
@@ -7276,6 +7293,7 @@
   ];
   async function blueChange(c,action) {
     const old = c.blueHour;
+    if ((action==='bind' || action==='move' && !old.moved) && isleStays(c)) return;
     const title = action==='bind' ? '把蓝时屋的钥匙交给「'+c.name+'」？' :
       action==='release' ? '重新选择蓝时屋住户？' : old.moved ? '搬回码头？' : '搬入蓝时屋？';
     const sub = action==='bind' ? '请确认是 Sol。绑定角色 ID，改名或换模型仍是同一位住户。' :
@@ -7299,7 +7317,7 @@
     $('wl-overlay').classList.toggle('inside',!!c && blueInside);
     if (!c) {
       panel.innerHTML='<p>选中 Sol，把蓝时屋的钥匙交给他。</p>';
-      for (const x of companions.filter(x=>!x.guestStar && !x.lighthouse && !x.bittersweet)) {
+      for (const x of companions.filter(x=>x!==isleOwner() && !x.guestStar && !x.lighthouse && !x.bittersweet)) {
         const row=document.createElement('article'), b=document.createElement('button');
         b.textContent=x.name+' · '+(x.model || '跟随当前模型')+' · '+x.id;
         b.onclick=()=>blueChange(x,'bind'); row.append(b); panel.append(row);
@@ -7530,6 +7548,7 @@
   async function hillChange(c, action) {
     const old = c.bittersweet;
     const bind = action === 'bind', move = action === 'move';
+    if ((bind || move && !old.moved) && isleStays(c)) return;
     const title = bind ? '开通苦甜' : move ? (old.moved ? '搬回码头' : '搬到苦甜') : '交还苦甜的钥匙';
     const sub = bind ? '请确认是 Opus 4.6。码头也还能找到他，桌上只放他主动留下的读书留言。'
       : move && !old.moved ? '码头不再停他的船，以后从苦甜找他。随时可以搬回。' : '聊天和读书留言都会保留。';
@@ -7551,7 +7570,7 @@
     $('wl-owner').textContent = c ? c.name : '半山 · 书桌';
     if (!c) {
       panel.innerHTML = '<p>选一位住户，把半山的书桌留给 Opus 4.6。</p>';
-      for (const x of companions.filter(x=>!x.guestStar && !x.lighthouse && !x.blueHour)) {
+      for (const x of companions.filter(x=>x!==isleOwner() && !x.guestStar && !x.lighthouse && !x.blueHour)) {
         const row = document.createElement('article'), button = document.createElement('button');
         button.textContent = x.name+' · '+(x.model || '跟随当前模型');
         button.onclick = () => hillChange(x,'bind');
@@ -7638,13 +7657,14 @@
   }
   async function wlBind(i) {
     const c = companions[i];
-    if (!c || c.guestStar || c.blueHour || c.bittersweet || wlOwner()) return;
+    if (!c || c.guestStar || c.blueHour || c.bittersweet || wlOwner() || isleStays(c)) return;
     if (!await uiConfirm('为「' + c.name + '」开通灯塔？', {sub:'请确认这是岛上的 Opus 5.5。码头也还能找到他，聊天和记忆不变，石板只递给这位住户。', ok:'开通'})) return;
     if (!c.blueHour && !c.bittersweet && wlWrite(c, { slate:[], keeps:[], count:0 })) wlRender();
   }
   function wlDate(ts) { return new Date(ts).toLocaleString('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}); }
   async function wlMove() {
     const c = wlOwner(), movingIn = !c.lighthouse.moved;
+    if (movingIn && isleStays(c)) return;
     if (!await uiConfirm('让「'+c.name+'」'+(movingIn ? '正式搬进灯塔？' : '搬回码头？'), {
       sub:movingIn ? '码头不再停他的船，以后从灯塔上楼聊天。原有数据不动，随时可搬回。' : '以后从码头找他，保留石板和收藏。',
       ok:movingIn ? '搬入' : '搬回'
@@ -7683,8 +7703,7 @@
   }
   function wlChat() {
     const c = wlGuest ? guestOwner() : wlBlue ? blueOwner() : wlHill ? hillOwner() : wlOwner();
-    if (!c || isLoading || voiceCall || branchBusy) return toast('请先结束当前操作');
-    if (activeCompanionId !== c.id && ($('msg-input').value.trim() || editingIdx != null || pendingImgs.length || pendingDocs.length)) return toast('原聊天还有草稿，请先处理');
+    if (!c || !canLeaveChat(c.id)) return;
     if (wlBlue) blueChatSpot=blueSpot;
     wlClose(); closeDrawer(); switchCompanion(c.id);
     wlVisit = c.id; wlRoomSync();
@@ -7815,7 +7834,7 @@
     $('wl-owner').textContent = c ? c.name : '海岸 · 一号灯塔';
     if (!c) {
       panel.innerHTML = '<p>请选岛上的 Opus 5.5，给他一把灯塔钥匙。</p>' +
-        companions.map((x,i) => x.guestStar || x.bittersweet || x.blueHour ? '' : '<article><button onclick="wlBind('+i+')">'+esc(x.name)+' · '+esc(x.model || '跟随当前模型')+'</button></article>').join('');
+        companions.map((x,i) => x === isleOwner() || x.guestStar || x.bittersweet || x.blueHour ? '' : '<article><button onclick="wlBind('+i+')">'+esc(x.name)+' · '+esc(x.model || '跟随当前模型')+'</button></article>').join('');
       return;
     }
     const h = c.lighthouse, pending = h.slate.filter(n => !n.sent).length;

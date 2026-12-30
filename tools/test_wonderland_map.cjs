@@ -85,6 +85,41 @@ const path = require('node:path');
     assert.deepEqual(errors, []); assert.deepEqual(posts, []);
     await context.close();
 
+    // 小岛主人不进山头：选住户的名单里没有他；早先试住过的也搬不进去
+    ({p, errors, context} = await open([{id:'s',name:'Saturn',lighthouse:{slate:[],keeps:[],count:0}}, {id:'x',name:'阿船'}], 'x'));
+    await p.click('#drawer-toggle');
+    for (const place of ['guest','hill','blue']) {
+      await p.click(`[data-place=${place}]`); await p.waitForTimeout(100);
+      const text = await p.innerText('#wl-panel');
+      assert.match(text, /阿船/, place); assert.doesNotMatch(text, /Saturn/, place);
+      await p.click('#wl-close'); await p.waitForTimeout(250);
+    }
+    await p.click('[data-place=light]'); await p.getByText('正式搬入灯塔', {exact:true}).click();
+    await p.evaluate(() => { const c = isleOwner(); c.guestStar = {rows:[],mail:[],door:''}; wlGuest = true; guestMove(c); delete c.guestStar; wlGuest = false; });
+    await p.evaluate(() => { const c = isleOwner(); blueChange(c, 'bind'); ; });
+    assert.equal(await shown(p, 'dlg-overlay'), false);
+    assert.deepEqual(await p.evaluate(() => [isleOwner().id, homeMoved(isleOwner())]), ['s', false]);
+    await p.click('#wl-close');
+    // 草稿、附件、编辑和生成中都不换人；草稿留在原来的聊天
+    const enterAll = async why => {
+      for (const go of ["mapGo('isle')", "mapVisit('s')", "wlOpen(),wlPlace(false),wlChat()", "addCompanion()"]) {
+        await p.evaluate(code => { (0, eval)(code); }, go);
+        assert.equal(await active(p), 'x', why + ' ' + go);
+        assert.equal(await shown(p, 'dlg-overlay'), false, why + ' ' + go);
+        await p.evaluate(() => { if (!$('wl-overlay').hidden) wlClose(); });
+      }
+    };
+    await p.fill('#msg-input', '没发完的话'); await enterAll('草稿');
+    assert.equal(await p.inputValue('#msg-input'), '没发完的话');
+    await p.evaluate(() => mapVisit('x')); assert.equal(await shown(p, 'drawer-overlay'), false);   // 回自己这段不受影响
+    await p.fill('#msg-input', '');
+    await p.evaluate(() => { pendingDocs.push({id:'d',name:'a.txt',text:'a',chars:1}); }); await enterAll('附件');
+    await p.evaluate(() => { pendingDocs.length = 0; isLoading = true; }); await enterAll('生成中');
+    await p.evaluate(() => { isLoading = false; mapGo('isle'); });
+    assert.equal(await active(p), 's');
+    assert.deepEqual(errors, []);
+    await context.close();
+
     // 没有叫 Saturn 的角色：小岛空着，点了才问，关掉不改动
     ({p, errors, context} = await open([{id:'x',name:'阿船'}, {id:'y',name:'小舟'}], 'x'));
     await p.click('#drawer-toggle'); await p.click('[data-place=isle]');
