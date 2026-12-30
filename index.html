@@ -26,7 +26,7 @@
 </head>
 <body>
 
-<div class="header" id="header" style="display:none">
+<div class="header place-tint" id="header" style="display:none">
   <button class="icon-btn" id="drawer-toggle" title="Wonderland 地图" onclick="openDrawer()" aria-label="Wonderland 地图">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path stroke-linejoin="round" d="M3 6.5l6-2.5 6 2.5 6-2.5v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20"/></svg>
   </button>
@@ -44,7 +44,7 @@
   </button>
 </div>
 
-<div class="branch-bar" id="branch-bar" style="display:none">
+<div class="branch-bar place-tint" id="branch-bar" style="display:none">
   <button class="branch-btn" type="button" onclick="openBranches()" aria-label="切换对话分支">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16M6 8c0 6 12 2 12 8v4"/><circle cx="6" cy="4" r="2"/><circle cx="6" cy="20" r="2"/><circle cx="18" cy="20" r="2"/></svg>
     <span id="branch-label">主线</span><span aria-hidden="true">⌄</span>
@@ -54,10 +54,10 @@
   </button>
   <button class="branch-btn" id="branch-fork-btn" type="button" onclick="forkAtEnd()">＋ 分支</button>
 </div>
-<div class="chat" id="chat" style="display:none"></div>
-<button class="to-bottom" id="to-bottom" type="button" aria-label="回到底部" onclick="scrollToBottom(true)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
+<div class="chat place-tint" id="chat" style="display:none"></div>
+<button class="to-bottom place-tint" id="to-bottom" type="button" aria-label="回到底部" onclick="scrollToBottom(true)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg></button>
 
-<div class="bear-dock">
+<div class="bear-dock place-tint">
   <div class="bear" id="bear" role="button" aria-label="小熊" onclick="bearPoke()">
     <div class="bear-say" id="bear-say"></div>
     <div class="bear-pic" aria-hidden="true">
@@ -75,12 +75,12 @@
     <span aria-hidden="true" class="bear-glint tiny"></span>
   </div>
 </div>
-<div class="token-bar" id="token-bar" style="display:none"></div>
-<div class="diary-status" id="diary-status" role="status" aria-live="polite" style="display:none"><span id="diary-status-text"></span><small id="diary-status-hint"></small><button class="diary-status-dismiss" id="diary-status-dismiss" type="button" onclick="dismissDiaryStatus()" aria-label="收起日记状态提示" title="只收起提示，日记照常运行">×</button></div>
+<div class="token-bar place-tint" id="token-bar" style="display:none"></div>
+<div class="diary-status place-tint" id="diary-status" role="status" aria-live="polite" style="display:none"><span id="diary-status-text"></span><small id="diary-status-hint"></small><button class="diary-status-dismiss" id="diary-status-dismiss" type="button" onclick="dismissDiaryStatus()" aria-label="收起日记状态提示" title="只收起提示，日记照常运行">×</button></div>
 
-<div class="edit-bar hidden" id="edit-bar"><span>✎ 编辑消息 · 发送后将从这里重新生成</span><button class="x" type="button" onclick="cancelEdit()">取消</button></div>
-<div class="img-strip" id="img-strip"></div>
-<div class="input-bar" id="input-bar" style="display:none">
+<div class="edit-bar place-tint hidden" id="edit-bar"><span>✎ 编辑消息 · 发送后将从这里重新生成</span><button class="x" type="button" onclick="cancelEdit()">取消</button></div>
+<div class="img-strip place-tint" id="img-strip"></div>
+<div class="input-bar place-tint" id="input-bar" style="display:none">
   <button class="plus-btn" id="plus-btn" type="button" aria-label="更多" aria-expanded="false" aria-controls="plus-menu" onclick="togglePlus()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
   <div class="plus-menu" id="plus-menu" hidden>
   <button class="attach-btn" id="web-btn" type="button" aria-label="联网搜索" onclick="toggleWeb()">
@@ -997,6 +997,13 @@
   let fontSize = localStorage.getItem('islet_fontsize') || 'std';      // std | lg | xl
   let aiFont = localStorage.getItem('islet_aifont') || 'serif';        // serif | sans
   function effectiveTheme() { return themeMode !== 'auto' ? themeMode : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+  // 手机状态栏跟着聊天页顶栏的底色走
+  function syncStatusBarColor() {
+    const meta = document.getElementById('meta-theme');
+    const header = document.getElementById('header');
+    if (!meta || !header) return;
+    meta.content = getComputedStyle(header).getPropertyValue('--bg').trim();
+  }
   function applyTheme() {
     const el = document.documentElement;
     if (themeMode === 'auto') el.removeAttribute('data-theme');
@@ -1005,8 +1012,8 @@
     else el.setAttribute('data-fontsize', fontSize);
     if (aiFont === 'serif') el.removeAttribute('data-aifont');
     else el.setAttribute('data-aifont', aiFont);
-    const meta = document.getElementById('meta-theme');
-    if (meta) meta.content = effectiveTheme() === 'dark' ? '#14222C' : '#E6EEF0';
+    el.setAttribute('data-tone', effectiveTheme());   // 山头配色按它分深浅
+    syncStatusBarColor();
   }
   function setTheme(m) { themeMode = m; localStorage.setItem('islet_theme', m); applyTheme(); renderThemeTabs(); }
   function setFontSize(m) { fontSize = m; localStorage.setItem('islet_fontsize', m); applyTheme(); renderThemeTabs(); }
@@ -7683,6 +7690,22 @@
     wlRoomSync(); wlDraft = ''; wlRender(0);
   }
   let wlVisit = null;
+  // 当前聊天该用哪个山头的颜色。试住的人还没正式搬家（没有 moved），
+  // 从山头门口进聊天时 wlVisit 记着 TA 的 id，这时按 TA 在试住的山头算。
+  function chatPlace() {
+    const c = companions.find(x => x.id === activeCompanionId);
+    if (!c) return 'dock';
+    if (homeMoved(c) || c.id !== wlVisit) return placeOf(c);
+    if (c.id === guestOwner()?.id) return 'guest';
+    if (c.id === blueOwner()?.id) return 'blue';
+    if (c.id === hillOwner()?.id) return 'hill';
+    if (c.id === wlOwner()?.id) return 'light';
+    return placeOf(c);
+  }
+  function syncPlaceColor() {
+    document.body.dataset.place = chatPlace();
+    syncStatusBarColor();
+  }
   function wlRoomSync() {
     guestLight(); hillBadge();
     const c = [wlOwner(),hillOwner(),blueOwner(),guestOwner()].find(x=>x && x.id === activeCompanionId);
@@ -7695,6 +7718,7 @@
     $('chat').classList.toggle('blue-art',!!(visible && c.blueHour && room.getAttribute('aria-pressed') === 'true'));
     $('chat').classList.toggle('hill-art',!!(visible && c.bittersweet && room.getAttribute('aria-pressed') === 'true'));
     $('chat').classList.toggle('wl-wallpaper',visible && room.getAttribute('aria-pressed') === 'true');
+    syncPlaceColor();
   }
   function wlToggleArt() {
     const room = $('wl-room');
