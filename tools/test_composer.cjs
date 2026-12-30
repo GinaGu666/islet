@@ -73,6 +73,18 @@ const distanceToBottom = page => page.evaluate(() => {
     await wait(400);
     assert.ok(await isExpanded(page));
 
+    // 按住模型按钮还没松手时，回复正好结束：不聚焦、不收起，松手后选择页照常打开
+    await page.fill('#msg-input', '');
+    await page.hover('#model-chip');
+    await page.mouse.down();
+    await page.evaluate(() => focusInputQuietly());
+    assert.notEqual(await page.evaluate(() => document.activeElement.id), 'msg-input');
+    assert.ok(await isExpanded(page));
+    await page.mouse.up();
+    assert.ok(await page.isVisible('#picker-overlay'));
+    await page.evaluate(() => closePicker());
+    await page.fill('#msg-input', '还没写完');
+
     // 3. 真的点模型按钮，选择页要打开；在里面搜索时，回复结束不能抢走光标
     await page.click('#model-chip');
     assert.ok(await page.isVisible('#picker-overlay'));

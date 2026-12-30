@@ -10627,6 +10627,8 @@
     const input = $('msg-input');
     const active = document.activeElement;
 
+    // 她正按着输入栏里的按钮，这时聚焦会让输入框收起，按钮从手底下挪走
+    if (composerTouched) return;
     // 触屏上不放：键盘开着时光标本来就在；键盘收了说明她在看，不该再动
     if (window.matchMedia && matchMedia('(pointer: coarse)').matches) return;
     // 光标已经在这里，什么都不用做
