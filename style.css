@@ -524,11 +524,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .stats-day.zero strong { color: var(--ink-3); font-weight: 400; }
 
   /* 左侧会话抽屉 */
-  .drawer-overlay { align-items: stretch; justify-content: flex-start; }
-  .drawer { width: 82%; max-width: 340px; height: 100%; background: var(--bg); display: flex; flex-direction: column; transform: translateX(-100%); transition: transform .26s cubic-bezier(.22,.61,.36,1); box-shadow: 8px 0 40px rgba(31,30,28,0.16); padding-top: var(--safe-top); }
-  .drawer-overlay.show .drawer { transform: translateX(0); }
-  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 12px 12px 20px; flex-shrink: 0; }
-  .drawer-title { font-size: 19px; }
   .session-list { flex: 1; overflow-y: auto; padding: 4px 10px; }
   .session-list::-webkit-scrollbar { width: 0; }
   .session-row { display: flex; align-items: center; gap: 6px; padding: 11px 10px; border-radius: 12px; cursor: pointer; }
@@ -806,13 +801,11 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   .wl-title small { font:11px Georgia,serif; letter-spacing:1px; }
   .wl-title div { font:32px/1.55 var(--serif); letter-spacing:.2em; }
   .wl-title span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:14px; }
-  #wl-home button,#wl-open { cursor:pointer; background:none; color:inherit; border:0; font:inherit; padding:10px; }
-  #wl-open { font:14px var(--serif); color:var(--accent); }
+  #wl-home button { cursor:pointer; background:none; color:inherit; border:0; font:inherit; padding:10px; }
   #wl-home #wl-close { position:absolute; top:6px; right:6px; color:white; font-size:24px; width:44px; }
   #wl-overlay.blue #wl-home { background:#101e34; color:#ffecc8; --line:#e0b77b35; --accent:#ffda96; --on-accent:#202b3b; }
   .blue .wl-sky { background:var(--porch) center/cover; aspect-ratio:2.1; }
   .blue .wl-sky svg,.blue.inside .wl-sky { display:none!important; }
-  #wl-overlay.blue #wl-places { border-color:#ffffff16; }
   #wl-home #blue-knock { touch-action:manipulation; position:absolute; inset:19% 28% 7% 56%; border-radius:40%; }
   #wl-home #blue-knock.tapped { animation:knocked .45s ease-out; }
   @keyframes knocked { from {box-shadow:0 0 0 3px #ffce77;} to {box-shadow:0 0 0 16px transparent;} }
@@ -837,9 +830,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @keyframes snuggle { 0%,100% {opacity:0;transform:translateX(calc(var(--side,-1)*60px));} 28%,78% {opacity:1;transform:translateX(calc(var(--side,-1)*-9px)) rotate(calc(var(--side,-1)*12deg));} }
   #chat.blue-art { background:linear-gradient(var(--veil),var(--veil)),var(--blue-room) center/cover no-repeat; }
   @media(prefers-reduced-motion:reduce) { #blue-scene:before {transition:none} #blue-actions .blue-paper,#wl-home #blue-knock.tapped {animation:none} #blue-hug i {animation:none} }
-  #wl-places { display:flex; justify-content:center; gap:24px; border-bottom:1px solid var(--line); }
-  #wl-places button { font:16px var(--serif); padding:12px 16px; }
-  #wl-places [aria-pressed=true] { color:var(--accent); box-shadow:inset 0 -2px var(--accent); }
   .hill .wl-sky { aspect-ratio:2.05; background:linear-gradient(90deg,#112f32a6,transparent 54%),var(--hill-art) 72% center/cover; }
   .hill .wl-sky svg { display:none !important; }
   .hill #wl-home #wl-close { text-shadow:0 1px 5px #20342d; }
@@ -867,15 +857,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   @keyframes wl-flash { 20% { opacity:1; filter:brightness(1.35); } }
   @media(max-width:480px) { #wl-overlay { align-items:flex-end; } #wl-home { border-radius:22px 22px 0 0; max-height:calc(100dvh - var(--safe-top)); } }
   #wl-panel > .wl-row:last-child button { font-size:12px; color:var(--accent); padding:10px 0 0; }
-  @media (max-width:365px) { #wl-open { font-size:12px; padding:4px; } }
 
 :root { --porch:url("assets/porch.webp"); --blue-room:url("assets/blue-room.webp"); }
 :root { --hill-art:url("assets/hill-art.webp"); }
 #chat.wl-wallpaper { --lantern-art:url("assets/lantern-art.webp"); }
 
 /* Guest Star */
-#wl-home #wl-places { gap:0; justify-content:space-evenly }
-#wl-home #wl-places button { padding:12px 5px; font:15px var(--serif); white-space:nowrap }
 #gs-lamp { flex:none; border:0; background:radial-gradient(closest-side,#ffc36480,transparent); color:#e59c36; font:22px Georgia; width:38px; height:38px; cursor:pointer; opacity:var(--gs-light); text-shadow:0 0 8px #ffae3c }
 #gs-lamp[hidden] { display:none }
 .guest .wl-sky { aspect-ratio:2.35; background:#162745 url("assets/guest-window.webp") center/cover }
@@ -945,3 +932,41 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
   .set-group { display: flex; flex-direction: column; padding-bottom: 12px; }
   .set-group[hidden] { display: none; }
   .set-group > * { flex-shrink: 0; }
+
+  /* Wonderland 地图。夜色固定，不随深浅主题变 */
+  #drawer-overlay { justify-content:center; align-items:stretch; }
+  .wmap { width:100%; max-width:480px; display:flex; flex-direction:column; background:#182a52; color:#fff0d2; }
+  @media (min-width:600px) { .wmap { max-width:min(480px,calc((100dvh - 110px) * .527)); } }   /* 电脑上整张图一屏看全 */
+  .wmap-scroll { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; scrollbar-width:none; }
+  .wmap-scroll::-webkit-scrollbar { width:0; }
+  .wmap-art { position:relative; flex:none; margin-top:auto; padding-top:var(--safe-top); }
+  .wmap-art > img { display:block; width:100%; height:auto; }
+  .wmap-art > svg { position:absolute; left:0; bottom:0; width:100%; height:auto; pointer-events:none; }
+  .wmap h2 { position:absolute; top:calc(var(--safe-top) + 24px); left:20px; font:italic 34px/1.05 Georgia,var(--serif); text-shadow:0 2px 12px #14264a; }
+  .wmap-top { position:absolute; top:calc(var(--safe-top) + 14px); right:8px; display:flex; }
+  .wmap button { background:none; border:0; color:inherit; cursor:pointer; }
+  .wmap-top button { width:46px; height:46px; display:grid; place-items:center; }
+  .wmap-top svg { width:22px; height:22px; }
+  .wmap .wmap-place { position:absolute; display:flex; align-items:flex-end; justify-content:center; padding:0; border-radius:24px; }
+  .wmap-place span { font:15px/1.4 var(--serif); padding:4px 12px; border-radius:20px; background:#10233cd9; border:1px solid #ffe0a855; white-space:nowrap; }
+  .wmap-place[aria-current] span,.wmap-place:active span { background:#ffdfa3; color:#352717; }
+  #hill-alert { font:12px/1 var(--sans); margin-left:6px; padding:3px 7px; border-radius:10px; background:#ffcb7a; color:#352717; }
+  .wmap :focus-visible { outline:2px solid #ffd98f; outline-offset:2px; }
+  .wmap .backup-hint { margin-top:8px; background:#ffffff14; color:#dbe4ee; flex:none; }
+  .wmap .backup-hint b { color:#ffd98f; }
+  .wmap-nav { flex:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); background:#10233c; border-top:1px solid #ffe0a82e; padding-bottom:var(--safe-bottom); }
+  .wmap-nav button { min-height:54px; font-size:15px; font-family:inherit; }
+  #shelf-count { display:inline-block; margin-left:3px; min-width:18px; padding:1px 5px; border-radius:20px; background:#b94e4e; color:#fff; font-size:11px; text-align:center; }
+  #shelf-count[hidden] { display:none; }
+  .wmap-boat { animation:wmap-bob 4.5s ease-in-out infinite; }
+  .wmap-beam { animation:wmap-beam 7s ease-in-out infinite; }
+  #drawer-overlay:not(.show) :is(.wmap-boat,.wmap-beam) { animation:none; }
+  @keyframes wmap-bob { 50% { transform:translateY(2.5px); } }
+  @keyframes wmap-beam { 0%,100% { opacity:.75; } 50% { opacity:.35; } }
+  @media (prefers-reduced-motion:reduce) { .wmap-boat,.wmap-beam { animation:none; } }
+  .dock-note { padding:0 20px 8px; font-size:13px; line-height:1.6; color:var(--ink-2); }
+  .dock-empty { padding:18px 10px; font-size:14px; color:var(--ink-2); }
+  #dock-title { font-size:20px; }
+  #dock-overlay #dock-add { flex:none; margin:10px 20px 0; }
+  #dock-overlay #dock-add[hidden] { display:none; }
+  #more-overlay .drawer-foot { border-top:0; }

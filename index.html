@@ -13,7 +13,6 @@
 <style>
 #drawer-toggle { position:relative }
 #drawer-toggle.hill-unread::after { content:""; position:absolute; right:4px; top:4px; width:8px; height:8px; border-radius:50%; background:#d68a35; box-shadow:0 0 0 2px var(--bg) }
-#hill-alert:not([hidden]) { display:block; flex:none; margin:0 14px 8px; padding:12px; border:1px solid var(--line); border-radius:12px; text-align:left; background:var(--card); color:var(--accent); font:14px var(--serif); cursor:pointer }
 #stats-diagnostics { margin:14px 0; font-variant-numeric:tabular-nums; color:var(--ink); font-size:14px; }
 #stats-diagnostics > summary { cursor:pointer; padding:12px; border-radius:13px; background:var(--card); border:1px solid var(--line); }
 #stats-diagnostics > summary span { font-size:12px; color:var(--ink-2); margin-left:6px; }
@@ -28,8 +27,8 @@
 <body>
 
 <div class="header" id="header" style="display:none">
-  <button class="icon-btn" id="drawer-toggle" title="对话" onclick="openDrawer()" aria-label="对话列表">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  <button class="icon-btn" id="drawer-toggle" title="Wonderland 地图" onclick="openDrawer()" aria-label="Wonderland 地图">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path stroke-linejoin="round" d="M3 6.5l6-2.5 6 2.5 6-2.5v13.500l-6 2.500-6-2.500-6 2.500zM9 4v13.500M15 6.500V20"/></svg>
   </button>
   <button class="model-pill" id="model-pill" onclick="openPicker()" aria-label="切换模型">
     <span class="pill-ava" id="pill-ava">✦</span>
@@ -167,29 +166,65 @@
       </svg>
       <div class="wl-title"><small>W O N D E R L A N D</small><div>灯塔</div><span id="wl-owner"></span></div>
       <button hidden id="blue-knock" aria-label="敲门环"></button>
-      <button id="wl-close" aria-label="返回小岛" onclick="wlClose()">×</button>
+      <button id="wl-close" aria-label="关门离开" onclick="wlClose()">×</button>
     </div>
-    <div id="wl-places"><button onclick="wlPlace(false)" aria-pressed="true">灯塔</button><button onclick="wlPlace(true)" aria-pressed="false">苦甜</button><button onclick="wlPlace('blue')" aria-pressed="false">蓝时屋</button><button onclick="wlPlace('guest')" aria-pressed="false">Guest Star</button></div>
     <div id="wl-panel"></div>
   </section>
 </div>
-<!-- 会话抽屉 -->
-<div class="overlay drawer-overlay" id="drawer-overlay">
-  <div class="drawer">
-    <div class="drawer-head">
-      <span class="drawer-title serif">岛上</span><button id="wl-open" onclick="wlOpen()">Wonderland</button>
-      <span style="display:flex">
-        <button class="icon-btn" onclick="openSearch()" aria-label="搜索消息">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        </button>
-        <button class="icon-btn" onclick="addCompanion()" aria-label="新角色">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-        </button>
-      </span>
-    </div>
-    <button hidden type="button" id="hill-alert" onclick="wlOpen(true)">✉　苦甜有新纸条　›</button>
-    <div class="session-list" id="drawer-companions"></div>
+<!-- Wonderland 地图：第一级。小岛和山头直接进门，码头住其余的朋友。底图在 assets/wonderland-map.svg -->
+<div class="overlay" id="drawer-overlay" role="dialog" aria-modal="true" aria-label="Wonderland 地图">
+  <div class="wmap">
+    <div class="wmap-scroll"><div class="wmap-art">
+      <img src="assets/wonderland-map.svg" alt="" width="390" height="740">
+      <svg viewBox="0 0 390 740" aria-hidden="true">
+        <defs>
+          <linearGradient id="wm-ray" x1="1" x2="0"><stop stop-color="#fff1b8" stop-opacity=".75"/><stop offset="1" stop-color="#fff1b8" stop-opacity="0"/></linearGradient>
+          <radialGradient id="wm-glow"><stop stop-color="#ffd98a" stop-opacity=".85"/><stop offset="1" stop-color="#ffb55c" stop-opacity="0"/></radialGradient>
+          <g id="wm-boat"><path fill="#0c203a" opacity=".4" d="M-21 10Q0 17 21 10L16 15H-16z"/><path fill="#8d5a3f" d="M-22-1Q0 6 22-1Q18 12 11 12H-11Q-18 12-22-1z"/><path fill="#c98d5f" d="M-22-1Q0 6 22-1L21 2Q0 9-21 2z"/><path stroke="#553a30" stroke-width="1.600" d="M8 3v-20"/><circle cx="8" cy="-17" r="15" fill="url(#wm-glow)"/><path fill="#ffe7a3" d="M5.500-20h5v6h-5z"/></g>
+        </defs>
+        <g class="wmap-beam"><path fill="url(#wm-ray)" d="M322 455L150 432v64z"/></g>
+        <g id="wmap-boats"></g>
+      </svg>
+      <h2>Wonderland</h2>
+      <div class="wmap-top">
+        <button type="button" onclick="openSearch()" aria-label="搜索消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
+        <button type="button" onclick="closeDrawer()" aria-label="回到聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      <button type="button" class="wmap-place" data-place="hill" onclick="mapGo('hill')" style="left:2%;top:25%;width:42%;height:18%"><span>苦甜<i id="hill-alert" hidden>有新纸条</i></span></button>
+      <button type="button" class="wmap-place" data-place="guest" onclick="mapGo('guest')" style="left:64%;top:26%;width:35%;height:15.5%"><span>Guest Star</span></button>
+      <button type="button" class="wmap-place" data-place="isle" onclick="mapGo('isle')" style="left:28%;top:38%;width:44%;height:24%"><span>小岛</span></button>
+      <button type="button" class="wmap-place" data-place="blue" onclick="mapGo('blue')" style="left:2%;top:60%;width:38%;height:17.5%"><span>蓝时屋</span></button>
+      <button type="button" class="wmap-place" data-place="light" onclick="mapGo('light')" style="left:67%;top:57%;width:32%;height:22%"><span>灯塔</span></button>
+      <button type="button" class="wmap-place" data-place="dock" onclick="mapGo('dock')" style="left:16%;top:80%;width:69%;height:18%"><span>码头</span></button>
+    </div></div>
     <button class="backup-hint" id="backup-hint" style="display:none" type="button" onclick="exportBackup()"></button>
+    <nav class="wmap-nav" aria-label="大家共用">
+      <button type="button" onclick="openMoments()">动态</button>
+      <button type="button" onclick="openArena()">活动</button>
+      <button type="button" onclick="openShelf()">书架<span id="shelf-count" hidden aria-label="未完成的帮帮条"></span></button>
+      <button type="button" onclick="openHabits()">打卡</button>
+      <button type="button" onclick="show('more-overlay')">更多</button>
+    </nav>
+  </div>
+</div>
+
+<!-- 码头：没有山头的朋友；小岛还没认主人时也用它来选 -->
+<div class="overlay" id="dock-overlay">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dock-title">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <div class="sheet-title serif" id="dock-title">码头</div>
+      <button class="sheet-x" type="button" aria-label="回到地图" onclick="hide('dock-overlay')">×</button>
+    </div>
+    <div class="dock-note" id="dock-note"></div>
+    <div class="session-list" id="drawer-companions"></div>
+    <button class="btn-primary" id="dock-add" type="button" onclick="addCompanion()">＋ 新朋友靠岸</button>
+  </div>
+</div>
+
+<div class="overlay" id="more-overlay">
+  <div class="sheet" role="dialog" aria-modal="true" aria-label="更多">
+    <div class="grabber"></div>
     <div class="drawer-foot">
       <button class="foot-row" type="button" onclick="openChatStats()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20h16M7 16v-4M12 16V5M17 16V9"/></svg>
@@ -198,22 +233,6 @@
       <button class="foot-row" onclick="openMemory()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5 5 0 00-7-.1L12 7l-1.8-1.5a5 5 0 00-7 7.1L12 21l8.8-8.4a5 5 0 000-7z"/></svg>
         记忆
-      </button>
-      <button class="foot-row" onclick="openHabits()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>
-        打卡
-      </button>
-      <button class="foot-row" onclick="openArena()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v4a5 5 0 01-10 0V4z"/><path d="M7 6H4a3 3 0 003 3M17 6h3a3 3 0 01-3 3"/></svg>
-        活动
-      </button>
-      <button class="foot-row" type="button" onclick="openMoments()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>
-        动态
-      </button>
-      <button class="foot-row" type="button" onclick="openShelf()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h5v16H4zM10 4h5v16h-5zM16 5l3-1 5 15-4 1z"/></svg>
-        书架 <span id="shelf-count" style="color:#fff;background:#b94e4e;border-radius:20px;min-width:18px;padding:1px 5px;text-align:center;font-size:11px" hidden aria-label="未完成的帮帮条"></span>
       </button>
       <button class="foot-row" onclick="openQuotes()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/><path d="M8 9h8M8 13h5"/></svg>
@@ -394,7 +413,7 @@
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       </div>
-      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-29 · 海岛配色 · 输入栏与设置分组 · 侧栏两列</div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · Wonderland 地图 · 码头与小岛入口</div>
     </div>
   </div>
 </div>
@@ -3411,17 +3430,18 @@
   function renderDrawerCompanions() {
     const wrap = $('drawer-companions');
     if (!wrap) return;
+    renderMap();
     const rows = companions.map(c => {
       const chunks = companionChunks(c.id);
       const last = chunks.length ? chunks[chunks.length - 1].updated : 0;
       return { c, chunks, last };
     }).sort((a, b) => (!!b.c.pinned - !!a.c.pinned) || (b.last - a.last));
-    wrap.innerHTML = rows.filter(({ c }) => !c.lighthouse?.moved && !c.bittersweet?.moved && !c.blueHour?.moved && !c.guestStar?.moved).map(({ c, chunks, last }) => {
+    wrap.innerHTML = rows.filter(({ c }) => islePick ? !homeMoved(c) : atDock(c)).map(({ c, chunks, last }) => {
       const st = distillState[c.id];
       const mark = st && st.st === 'running' ? ' <span style="opacity:.6">…</span>'
                  : st && st.st === 'fail'    ? ' <span style="color:var(--danger);font-weight:700">!</span>' : '';
       const total = chunks.reduce((n, x) => n + (x.count || 0), 0);
-      return `<div class="session-row ${c.id === activeCompanionId ? 'sel' : ''}" onclick="wlVisit=null;switchCompanion('${c.id}');wlRoomSync();closeDrawer()">
+      return `<div class="session-row ${c.id === activeCompanionId ? 'sel' : ''}" onclick="${islePick ? 'isleBind' : 'mapVisit'}('${c.id}')">
         ${avaSpan('ava', c.id, c.name)}
         <div class="sr-main">
           <div class="sr-title">${esc(c.name)}${mark}</div>
@@ -3431,11 +3451,83 @@
           <svg viewBox="0 0 24 24" fill="${c.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l5 5-4 2-1 5-3-3-5 5-1-1 5-5-3-3 5-1 2-4z"/></svg>
         </button>
       </div>`;
-    }).join('');
+    }).join('') || '<p class="dock-empty">现在没有船停在这儿。</p>';
+  }
+
+  /* ---------- Wonderland 地图：只决定从哪儿进门，不搬聊天和记忆 ----------
+   * 小岛的主人记在 c.isle；还没记过时，唯一叫 Saturn 的角色就是主人，第一次进门时记下 id，以后改名也认得。
+   * 没搬进山头、也不是小岛主人的，都住码头，不用另外存字段。 */
+  let islePick = false;
+  function homeMoved(c) { return !!(c.lighthouse?.moved || c.bittersweet?.moved || c.blueHour?.moved || c.guestStar?.moved); }
+  function isleOwner() {
+    const kept = companions.find(c => c.isle && !homeMoved(c));
+    if (kept) return kept;
+    const named = companions.filter(c => !homeMoved(c) && /^saturn$/i.test((c.name || '').trim()));
+    return named.length === 1 ? named[0] : undefined;
+  }
+  // 小岛是主人的家，不再搬进别的山头
+  function isleStays(c) {
+    if (c !== isleOwner()) return false;
+    toast('「' + c.name + '」住在小岛，不搬去别处');
+    return true;
+  }
+  // 换人会中断正在生成的回复，也会把输入框里的草稿和附件带过去，所以先拦住
+  function canLeaveChat(cid) {
+    if (isLoading || voiceCall || branchBusy) { toast('请先结束当前操作'); return false; }
+    if (activeCompanionId !== cid && ($('msg-input').value.trim() || editingIdx != null || pendingImgs.length || pendingDocs.length)) { toast('原聊天还有草稿，请先处理'); return false; }
+    return true;
+  }
+  function atDock(c) { return c !== isleOwner() && !homeMoved(c); }
+  function placeOf(c) {
+    if (!c) return '';
+    return c.lighthouse?.moved ? 'light' : c.bittersweet?.moved ? 'hill' : c.blueHour?.moved ? 'blue' : c.guestStar?.moved ? 'guest'
+      : c === isleOwner() ? 'isle' : 'dock';
+  }
+  // 码头有几位就停几条船，画得下 8 条
+  const DOCK_BOATS = [[92,634,1],[306,632,-1],[110,690,1.15],[290,692,-1.15],[44,664,.95],[352,664,-.95],[46,714,1.1],[348,716,-1.1]];
+  function renderMap() {
+    const here = placeOf(companions.find(c => c.id === activeCompanionId));
+    document.querySelectorAll('.wmap-place').forEach(el => {
+      if (el.dataset.place === here) el.setAttribute('aria-current', 'location'); else el.removeAttribute('aria-current');
+    });
+    $('wmap-boats').innerHTML = DOCK_BOATS.slice(0, companions.filter(atDock).length).map(([x, y, k], i) =>
+      `<g class="wmap-boat" style="animation-delay:-${i * 1.3 % 4.5}s"><use href="#wm-boat" transform="translate(${x} ${y}) scale(${k} ${Math.abs(k)})"/></g>`).join('');
+  }
+  function mapVisit(cid) {
+    if (!companions.some(c => c.id === cid)) return;
+    if (cid === activeCompanionId && wlVisit !== cid) return closeDrawer();   // 就在这段聊天里，收起地图就好
+    if (!canLeaveChat(cid)) return;
+    wlVisit = null; switchCompanion(cid); wlRoomSync(); closeDrawer();
+  }
+  function mapGo(place) {
+    if (place === 'dock') return openDock(false);
+    if (place !== 'isle') { wlOpen(); return wlPlace(place === 'hill' ? true : place === 'light' ? false : place); }
+    const c = isleOwner();
+    if (!c) return openDock(true);
+    if (!c.isle) { c.isle = true; if (!saveCompanions()) delete c.isle; }
+    mapVisit(c.id);
+  }
+  function openDock(pick) {
+    islePick = pick;
+    $('dock-title').textContent = pick ? '小岛给谁住？' : '码头';
+    $('dock-note').textContent = pick ? '小岛只住一位，选好以后点小岛就直接进 TA 的聊天。想先空着，关掉就行。' : '还没有山头的朋友住这里，新来的也先停在这儿。';
+    $('dock-add').hidden = pick;
+    renderDrawerCompanions(); show('dock-overlay');
+  }
+  async function isleBind(cid) {
+    const c = companions.find(x => x.id === cid);
+    if (!c || !canLeaveChat(cid)) return;
+    if (!await uiConfirm('让「' + c.name + '」住进小岛？', { sub: '只改进门的地方，聊天和记忆都不动。', ok: '住进小岛' })) return;
+    if (!companions.includes(c) || homeMoved(c) || isleOwner()) return;
+    const old = companions.filter(x => x.isle);
+    old.forEach(x => delete x.isle); c.isle = true;
+    if (!saveCompanions()) { delete c.isle; old.forEach(x => x.isle = true); return; }
+    mapVisit(c.id);
   }
   function saveCompanions() { return lsSet('islet_companions', localCompanionJSON(companions)); }
   function activeCompanion() { return companions.find(c => c.id === activeCompanionId) || companions[0]; }
   async function addCompanion() {
+    if (!$('memory-overlay').classList.contains('show') && !canLeaveChat(null)) return;   // 建好会直接进新角色的聊天
     const name = ((await uiPrompt('给新角色起个名字', '', { ok: '创建' })) || '').trim();
     if (!name) return;
     const c = { id: genId(), name, persona: '', mem: '', autoDistill: true };
@@ -3510,6 +3602,7 @@
     }
     if (epis.length > EPI_MAX) throw new Error('合并后大事记超过上限，请先整理（不会截断）');
     next.epis = epis.sort((a,b) => b.d-a.d);
+    if (source.id === isleOwner()?.id) throw new Error('小岛的主人请作为合并目标，保留小岛归属');
     if (source.guestStar) throw new Error('请把 Guest Star 住户作为合并目标，保留账本和信格');
     if (source.blueHour) throw new Error('蓝时屋住户请作为合并目标，保留小石板和归属');
     if (source.bittersweet) throw new Error('苦甜住户请作为合并目标，保留纸条归属');
@@ -3721,8 +3814,8 @@
     return (d.getMonth() + 1) + '月' + d.getDate() + '日';
   }
 
-  function openDrawer() { renderDrawerCompanions(); updateBackupHint(); show('drawer-overlay'); shelfPollCount(); hillBadge(); }
-  function closeDrawer() { hide('drawer-overlay'); }
+  function openDrawer() { islePick = false; renderDrawerCompanions(); updateBackupHint(); show('drawer-overlay'); shelfPollCount(); hillBadge(); }
+  function closeDrawer() { hide('drawer-overlay'); hide('dock-overlay'); hide('more-overlay'); }
 
   /* ---------- 模型列表 ---------- */
   let catalogErr = '';   // 上次拉取模型列表的失败原因；空 = 没失败（或还在拉）
@@ -7025,8 +7118,9 @@
   }
   async function guestMove(c) {
     const movingIn=!c.guestStar.moved;
-    if (!await uiConfirm(movingIn?'正式搬入 Guest Star？':'搬回岛上？',{
-      sub:movingIn?'岛上列表将隐藏这位住户。从 Wonderland 或顶部的星光进门，随时可以搬回。':'恢复岛上入口，聊天、记忆、账本和信件都会保留。'
+    if (movingIn && isleStays(c)) return;
+    if (!await uiConfirm(movingIn?'正式搬入 Guest Star？':'搬回码头？',{
+      sub:movingIn?'码头不再停 TA 的船。从地图或顶部的星光进门，随时可以搬回。':'以后从码头找 TA，聊天、记忆、账本和信件都会保留。'
     })) return;
     if (!wlGuest || $('wl-overlay').hidden || branchBusy || c!==guestOwner() || !!c.guestStar.moved===movingIn) return;
     if (!guestSave(c,{moved:movingIn})) return;
@@ -7076,7 +7170,7 @@
     }
     if (!c) {
       panel.innerHTML='<p>把小屋的钥匙交给谁？改名、换模型，钥匙都跟着角色走。</p>';
-      for (const x of companions.filter(x=>!x.blueHour && !x.bittersweet && !x.lighthouse)) {
+      for (const x of companions.filter(x=>x!==isleOwner() && !x.blueHour && !x.bittersweet && !x.lighthouse)) {
         button(x.name+' · '+companionModel(x)+' · '+x.id,async()=>{
           if (!await uiConfirm('确认把 Guest Star 交给「'+x.name+'」？',{sub:'信格只投递给这个角色的主线。'})) return;
           if (!wlGuest || $('wl-overlay').hidden || guestOwner() || branchBusy || !companions.includes(x) || x.blueHour || x.bittersweet || x.lighthouse) return;
@@ -7092,13 +7186,13 @@
       panel.firstChild.textContent=data.door || '窗里有光，推门就好。';
       button('推门进去',()=>go('room'),panel.lastChild,'wl-primary');
       button('门牌与钥匙',()=>go('settings'),panel.lastChild);
-      button(data.moved?'搬回岛上':'正式搬入 Guest Star',()=>guestMove(c));
+      button(data.moved?'搬回码头':'正式搬入 Guest Star',()=>guestMove(c));
       return;
     }
     if (page==='room') {
       panel.innerHTML='<div id="gs-room"><strong>Guest Star</strong></div>';
       const room=panel.firstChild;
-      const close=button('×',wlClose,room); close.setAttribute('aria-label','返回小岛');
+      const close=button('×',wlClose,room); close.setAttribute('aria-label','关门离开');
       close.style.cssText='right:4px;top:4px;transform:none;font-size:20px';
       for (const [label,x,y,fn] of [['炉边聊聊',19,57,wlChat],['信格'+(data.mail.length?' · '+data.mail.length:''),83,47,()=>go('mail')],['翻账本',50,79,()=>go('book')],['回门口',50,94,()=>go('door')]]) {
         const b=button(label,fn,room);
@@ -7199,10 +7293,11 @@
   ];
   async function blueChange(c,action) {
     const old = c.blueHour;
+    if ((action==='bind' || action==='move' && !old.moved) && isleStays(c)) return;
     const title = action==='bind' ? '把蓝时屋的钥匙交给「'+c.name+'」？' :
-      action==='release' ? '重新选择蓝时屋住户？' : old.moved ? '搬回岛上？' : '搬入蓝时屋？';
+      action==='release' ? '重新选择蓝时屋住户？' : old.moved ? '搬回码头？' : '搬入蓝时屋？';
     const sub = action==='bind' ? '请确认是 Sol。绑定角色 ID，改名或换模型仍是同一位住户。' :
-      action==='move' && !old.moved ? '隐藏岛上入口，今后从蓝时屋进门。聊天和记忆照旧。' : '原来的聊天和记忆都会保留。';
+      action==='move' && !old.moved ? '码头不再停他的船，今后从蓝时屋进门。聊天和记忆照旧。' : '原来的聊天和记忆都会保留。';
     if (!await uiConfirm(title,{sub,ok:'确定'})) return;
     if (!wlBlue || $('wl-overlay').hidden || branchBusy || !companions.includes(c) || old!==c.blueHour ||
         c.guestStar || c.lighthouse || c.bittersweet || (old ? c!==blueOwner() : blueOwner())) return;
@@ -7222,7 +7317,7 @@
     $('wl-overlay').classList.toggle('inside',!!c && blueInside);
     if (!c) {
       panel.innerHTML='<p>选中 Sol，把蓝时屋的钥匙交给他。</p>';
-      for (const x of companions.filter(x=>!x.guestStar && !x.lighthouse && !x.bittersweet)) {
+      for (const x of companions.filter(x=>x!==isleOwner() && !x.guestStar && !x.lighthouse && !x.bittersweet)) {
         const row=document.createElement('article'), b=document.createElement('button');
         b.textContent=x.name+' · '+(x.model || '跟随当前模型')+' · '+x.id;
         b.onclick=()=>blueChange(x,'bind'); row.append(b); panel.append(row);
@@ -7231,7 +7326,7 @@
     }
     if (!blueInside) {
       panel.innerHTML='<div class="wl-row"><span id="blue-hint" aria-live="polite">轻敲两下门环</span><button class="blue-chip" id="blue-tap">敲门</button></div>'+
-        '<footer class="wl-row"><button id="blue-move">'+(c.blueHour.moved?'搬回岛上':'搬入蓝时屋')+'</button>'+
+        '<footer class="wl-row"><button id="blue-move">'+(c.blueHour.moved?'搬回码头':'搬入蓝时屋')+'</button>'+
         (!c.blueHour.moved && !c.blueHour.slate ? '<button id="blue-key">重选住户</button>':'')+'</footer>';
       let taps=0;
       $('blue-tap').onclick=$('blue-knock').onclick=()=>{
@@ -7250,7 +7345,7 @@
     panel.innerHTML='<div id="blue-scene">'+blueSpots.map(([name,x,y],i)=>
       '<button style="left:'+x+'%;top:'+y+'%" onclick="blueSelect('+i+')"><span>'+name+'</span></button>').join('')+
       '<button id="blue-lamp" style="left:16%;top:8%"><span></span></button>'+
-      '<button style="left:91%;top:8%" aria-label="返回小岛" onclick="wlClose()"><span>×</span></button></div><div id="blue-actions"></div>';
+      '<button style="left:91%;top:8%" aria-label="关门离开" onclick="wlClose()"><span>×</span></button></div><div id="blue-actions"></div>';
     function light() {
       $('blue-scene').classList.toggle('dim',!blueLit);
       $('blue-lamp').setAttribute('aria-pressed',String(blueLit));
@@ -7348,7 +7443,6 @@
     $('wl-overlay').classList.toggle('hill',hill);
     $('wl-overlay').setAttribute('aria-label','Wonderland ' + (wlGuest ? 'Guest Star' : wlBlue ? '蓝时屋' : hill ? '苦甜' : '灯塔'));
     document.querySelector('.wl-title div').textContent = wlGuest ? 'Guest Star' : wlBlue ? '蓝时屋' : hill ? '苦甜' : '灯塔';
-    [...$('wl-places').children].forEach((el,i)=>el.setAttribute('aria-pressed',String(i === (wlGuest ? 3 : wlBlue ? 2 : hill ? 1 : 0))));
     $('wl-home').scrollTop = 0;
     wlRender(0);
   }
@@ -7370,7 +7464,7 @@
       (c.memSync === true && hillInbox.pending.some(id=>!seen.has(id) && !delivered.has(id))));
     $('hill-alert').hidden = !unread;
     $('drawer-toggle').classList.toggle('hill-unread',unread);
-    $('drawer-toggle').setAttribute('aria-label',unread ? '对话列表，苦甜有新纸条' : '对话列表');
+    $('drawer-toggle').setAttribute('aria-label',unread ? 'Wonderland 地图，苦甜有新纸条' : 'Wonderland 地图');
   }
   function hillReceived(c,source,rows) {
     if (c !== hillOwner()) return;
@@ -7448,15 +7542,16 @@
         : state.enabled ? '每日一次 · 留白也会产生 API 费用' : '每日纸条已暂停 · 开启后每天最多一次 API 调用';
       box.replaceChildren(label,button);
     } catch (e) {
-      if (current()) box.textContent = e.status === 404 ? '每日纸条需要更新记忆库服务' : '每日纸条暂时无法读取，点「苦甜」重试';
+      if (current()) box.textContent = e.status === 404 ? '每日纸条需要更新记忆库服务' : '每日纸条暂时无法读取，关门再进来试试';
     }
   }
   async function hillChange(c, action) {
     const old = c.bittersweet;
     const bind = action === 'bind', move = action === 'move';
-    const title = bind ? '开通苦甜' : move ? (old.moved ? '搬回岛上' : '搬到苦甜') : '交还苦甜的钥匙';
-    const sub = bind ? '请确认是 Opus 4.6。保留岛上入口，桌上只放他主动留下的读书留言。'
-      : move && !old.moved ? '岛上列表会隐藏这位住户，以后从苦甜找他。随时可以搬回。' : '聊天和读书留言都会保留。';
+    if ((bind || move && !old.moved) && isleStays(c)) return;
+    const title = bind ? '开通苦甜' : move ? (old.moved ? '搬回码头' : '搬到苦甜') : '交还苦甜的钥匙';
+    const sub = bind ? '请确认是 Opus 4.6。码头也还能找到他，桌上只放他主动留下的读书留言。'
+      : move && !old.moved ? '码头不再停他的船，以后从苦甜找他。随时可以搬回。' : '聊天和读书留言都会保留。';
     if (!await uiConfirm('让「'+c.name+'」'+title+'？',{sub,ok:'确定'})) return;
     if (action === 'release' && !await hillStop(c)) return;
     if (!wlHill || branchBusy || !companions.includes(c) || c.guestStar || c.lighthouse || c.blueHour || old !== c.bittersweet ||
@@ -7475,7 +7570,7 @@
     $('wl-owner').textContent = c ? c.name : '半山 · 书桌';
     if (!c) {
       panel.innerHTML = '<p>选一位住户，把半山的书桌留给 Opus 4.6。</p>';
-      for (const x of companions.filter(x=>!x.guestStar && !x.lighthouse && !x.blueHour)) {
+      for (const x of companions.filter(x=>x!==isleOwner() && !x.guestStar && !x.lighthouse && !x.blueHour)) {
         const row = document.createElement('article'), button = document.createElement('button');
         button.textContent = x.name+' · '+(x.model || '跟随当前模型');
         button.onclick = () => hillChange(x,'bind');
@@ -7485,7 +7580,7 @@
     }
     panel.innerHTML = '<div class="wl-row"><strong>桌上的纸条</strong><button class="wl-primary" onclick="wlChat()">去找他</button></div>'+
       '<div id="hill-pages" aria-live="polite"></div><div id="hill-daily" class="wl-row"></div><div class="wl-row"><button id="hill-move">'+
-      (c.bittersweet.moved ? '搬回岛上' : '搬到苦甜')+'</button>'+
+      (c.bittersweet.moved ? '搬回码头' : '搬到苦甜')+'</button>'+
       (c.bittersweet.moved ? '' : '<button id="hill-key">重选住户</button>')+'</div>';
     $('hill-move').onclick = () => hillChange(c,'move');
     if ($('hill-key')) $('hill-key').onclick = () => hillChange(c,'release');
@@ -7521,7 +7616,7 @@
       hillReceived(c,'pending',rows);
       for (const n of rows) notes.set(n.id,n);
       status = ''; draw();
-    }).catch(()=>{ status = '新纸条暂时没取到，点「苦甜」重试。'; draw(); });
+    }).catch(()=>{ status = '新纸条暂时没取到，关门再进来试试。'; draw(); });
     for (const chunk of riverChunks(c.id,MAIN_BRANCH).reverse()) {
       try {
         const msgs = chunk.id === currentId ? messages : await loadChunk(chunk.id);
@@ -7545,8 +7640,8 @@
     if (old) c.lighthouse = old; else delete c.lighthouse;
     return false;
   }
+  // 从地图进来时地图留在底下，关门就回到地图；从聊天顶上的星光进来，关门回聊天
   function wlOpen(openHill = false) {
-    closeDrawer();
     wlTab = wlPage = 0;
     $('wl-overlay').hidden = false;
     show('wl-overlay'); wlPlace(openHill ? true : wlGuest || (wlVisit && guestOwner()?.id===wlVisit) ? 'guest' : wlBlue || (wlVisit && blueOwner()?.id===wlVisit) ? 'blue' : wlHill);
@@ -7562,20 +7657,21 @@
   }
   async function wlBind(i) {
     const c = companions[i];
-    if (!c || c.guestStar || c.blueHour || c.bittersweet || wlOwner()) return;
-    if (!await uiConfirm('为「' + c.name + '」开通灯塔？', {sub:'请确认这是岛上的 Opus 5.5。保留岛上入口、聊天和记忆，石板只递给这位住户。', ok:'开通'})) return;
+    if (!c || c.guestStar || c.blueHour || c.bittersweet || wlOwner() || isleStays(c)) return;
+    if (!await uiConfirm('为「' + c.name + '」开通灯塔？', {sub:'请确认这是岛上的 Opus 5.5。码头也还能找到他，聊天和记忆不变，石板只递给这位住户。', ok:'开通'})) return;
     if (!c.blueHour && !c.bittersweet && wlWrite(c, { slate:[], keeps:[], count:0 })) wlRender();
   }
   function wlDate(ts) { return new Date(ts).toLocaleString('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}); }
   async function wlMove() {
     const c = wlOwner(), movingIn = !c.lighthouse.moved;
-    if (!await uiConfirm('让「'+c.name+'」'+(movingIn ? '正式搬进灯塔？' : '搬回岛上？'), {
-      sub:movingIn ? '从岛上列表隐藏，以后从 Wonderland 上楼聊天。原有数据不动，随时可搬回。' : '恢复岛上入口，保留石板和收藏。',
+    if (movingIn && isleStays(c)) return;
+    if (!await uiConfirm('让「'+c.name+'」'+(movingIn ? '正式搬进灯塔？' : '搬回码头？'), {
+      sub:movingIn ? '码头不再停他的船，以后从灯塔上楼聊天。原有数据不动，随时可搬回。' : '以后从码头找他，保留石板和收藏。',
       ok:movingIn ? '搬入' : '搬回'
     })) return;
     if (c === wlOwner() && wlWrite(c,{moved:movingIn})) {
       wlVisit = null; wlRoomSync();
-      renderDrawerCompanions(); wlRender(); toast(movingIn ? '灯塔亮了' : '已恢复岛上入口');
+      renderDrawerCompanions(); wlRender(); toast(movingIn ? '灯塔亮了' : '他的船停回码头了');
     }
   }
   async function wlUnbind() {
@@ -7607,10 +7703,9 @@
   }
   function wlChat() {
     const c = wlGuest ? guestOwner() : wlBlue ? blueOwner() : wlHill ? hillOwner() : wlOwner();
-    if (!c || isLoading || voiceCall || branchBusy) return toast('请先结束当前操作');
-    if (activeCompanionId !== c.id && ($('msg-input').value.trim() || editingIdx != null || pendingImgs.length || pendingDocs.length)) return toast('原聊天还有草稿，请先处理');
+    if (!c || !canLeaveChat(c.id)) return;
     if (wlBlue) blueChatSpot=blueSpot;
-    wlClose(); switchCompanion(c.id);
+    wlClose(); closeDrawer(); switchCompanion(c.id);
     wlVisit = c.id; wlRoomSync();
     if (wlGuest && activeBranchFor(c.id)!==MAIN_BRANCH) toast("回主线发新消息才会递送信格");
     if (!wlGuest && !wlBlue && !wlHill && activeBranchFor(c.id) !== MAIN_BRANCH) toast('当前是分支，回主线发新消息才会递送石板');
@@ -7739,14 +7834,14 @@
     $('wl-owner').textContent = c ? c.name : '海岸 · 一号灯塔';
     if (!c) {
       panel.innerHTML = '<p>请选岛上的 Opus 5.5，给他一把灯塔钥匙。</p>' +
-        companions.map((x,i) => x.guestStar || x.bittersweet || x.blueHour ? '' : '<article><button onclick="wlBind('+i+')">'+esc(x.name)+' · '+esc(x.model || '跟随当前模型')+'</button></article>').join('');
+        companions.map((x,i) => x === isleOwner() || x.guestStar || x.bittersweet || x.blueHour ? '' : '<article><button onclick="wlBind('+i+')">'+esc(x.name)+' · '+esc(x.model || '跟随当前模型')+'</button></article>').join('');
       return;
     }
     const h = c.lighthouse, pending = h.slate.filter(n => !n.sent).length;
     panel.innerHTML = '<nav>'+['石板','木牌','围巾','簿子','粉笔墙'].map((name,i) =>
       '<button aria-pressed="'+(i===tab)+'" onclick="wlRender('+i+')">'+name+'</button>').join('')+'</nav><div id="wl-list"></div>'+
       '<footer class="wl-row"><small>'+(pending ? pending+' 条待递送' : '长凳上给你留了位置')+'</small><button class="wl-primary" onclick="wlChat()">上楼聊天 →</button></footer>';
-    panel.insertAdjacentHTML('beforeend','<div class="wl-row"><button onclick="wlMove()">'+(h.moved ? '搬回岛上' : '正式搬入灯塔')+'</button>'+
+    panel.insertAdjacentHTML('beforeend','<div class="wl-row"><button onclick="wlMove()">'+(h.moved ? '搬回码头' : '正式搬入灯塔')+'</button>'+
       (!h.moved && !h.slate.length && !h.keeps.length && !h.count ? '<button onclick="wlUnbind()">重新选住户</button>' : '')+'</div>');
     const list = $('wl-list');
     let rows = [];
@@ -10476,7 +10571,7 @@
   const OVERLAY_CLOSE = {
     'wl-overlay': wlClose,
     'chat-stats-overlay': closeChatStats,
-    'drawer-overlay': closeDrawer, 'setup-overlay': closeSettings, 'picker-overlay': closePicker, 'memory-overlay': closeMemory,
+    'drawer-overlay': closeDrawer, 'dock-overlay': () => hide('dock-overlay'), 'more-overlay': () => hide('more-overlay'), 'setup-overlay': closeSettings, 'picker-overlay': closePicker, 'memory-overlay': closeMemory,
     'arena-overlay': closeArena, 'habit-overlay': closeHabits, 'search-overlay': closeSearch,
     'msgmenu-overlay': () => hide('msgmenu-overlay'), 'msgselect-overlay': closeMessageSelection, 'branch-overlay': () => hide('branch-overlay'), 'dlg-overlay': () => closeDlg(null), 'charimport-overlay': closeCharacterImport, 'gpt-import-overlay': closeCharacterImport,
   };

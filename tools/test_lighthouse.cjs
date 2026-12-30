@@ -22,7 +22,7 @@ const path = require('node:path');
     await p.waitForFunction(()=>!!currentId);
     await p.evaluate(()=>openDrawer());
     assert.equal(await p.locator('#mm-note, [title="有纸条"]').count(),0);
-    await p.click('#wl-open');
+    await p.click('[data-place=light]');
     await p.click('#wl-panel article:nth-of-type(2) button');
     await p.click('#dlg-btns button:first-child');
     await p.fill('#wl-input','海风有点冷');
