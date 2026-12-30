@@ -166,47 +166,47 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   :root[data-aifont="mono"] .bubble,
   :root[data-aifont="mono"] .think-body-inner { font-family: var(--mono) !important; }
 
-  /* 深色沿用冷灰绿：降低亮度，保留相同的层次关系 */
+  /* 公共色的深色版。下面两段要一起改：一段给手动选深色，一段给跟随系统 */
   :root[data-theme="dark"] {
-    --bg:        #14222C;
-    --card:      #1E303C;
-    --user:      #2A4352;
-    --user-ink:  #ECEBE2;
-    --ink:       #E9E8DF;
-    --ink-2:     #AEBFC7;
-    --ink-3:     #8DA1AB;
-    --accent:    #F0CD86;
-    --on-accent: #1B2A33;
-    --accent-weak: rgba(240,205,134,0.11);
-    --accent-line: rgba(240,205,134,0.32);
-    --line:      rgba(205,225,235,0.12);
-    --code-bg:   #0F1A22;
+    --bg:        #1C1D1F;
+    --card:      #27292C;
+    --user:      #35383C;
+    --user-ink:  #ECEBE7;
+    --ink:       #E8E7E3;
+    --ink-2:     #B6B7B8;
+    --ink-3:     #999B9E;
+    --accent:    #B4C4EA;
+    --on-accent: #1E2027;
+    --accent-weak: rgba(180,196,234,0.11);
+    --accent-line: rgba(180,196,234,0.32);
+    --line:      rgba(232,231,227,0.12);
+    --code-bg:   #141517;
     --code-head: rgba(229,237,230,0.05);
     --scrim:     rgba(0,0,0,0.5);
     --danger:    #E09189;
-    --sea: #1B3442;
+    --sea: #3B322C;
     --lamp: #F6D184;
     color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg:        #14222C;
-      --card:      #1E303C;
-      --user:      #2A4352;
-      --user-ink:  #ECEBE2;
-      --ink:       #E9E8DF;
-      --ink-2:     #AEBFC7;
-      --ink-3:     #8DA1AB;
-      --accent:    #F0CD86;
-      --on-accent: #1B2A33;
-      --accent-weak: rgba(240,205,134,0.11);
-      --accent-line: rgba(240,205,134,0.32);
-      --line:      rgba(205,225,235,0.12);
-      --code-bg:   #0F1A22;
+      --bg:        #1C1D1F;
+      --card:      #27292C;
+      --user:      #35383C;
+      --user-ink:  #ECEBE7;
+      --ink:       #E8E7E3;
+      --ink-2:     #B6B7B8;
+      --ink-3:     #999B9E;
+      --accent:    #B4C4EA;
+      --on-accent: #1E2027;
+      --accent-weak: rgba(180,196,234,0.11);
+      --accent-line: rgba(180,196,234,0.32);
+      --line:      rgba(232,231,227,0.12);
+      --code-bg:   #141517;
       --code-head: rgba(229,237,230,0.05);
       --scrim:     rgba(0,0,0,0.5);
       --danger:    #E09189;
-      --sea: #1B3442;
+      --sea: #3B322C;
       --lamp: #F6D184;
       color-scheme: dark;
     }
@@ -894,8 +894,16 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
     --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23DACDC1' d='M0 7H390V20H0z'/%3E%3Cpath fill='%23C3B1A2' d='M0 7h390v2.500H0z'/%3E%3C/svg%3E");
     --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%23BDA48E' d='M22 7h88v13H22z'/%3E%3Cpath fill='%23D0B9A3' d='M16 2h100v6H16z'/%3E%3Cpath fill='none' stroke='%23A58B75' stroke-width='1.3' stroke-linecap='round' d='M46 9v8M86 9v8'/%3E%3C/svg%3E");
   }
-  :root[data-theme="dark"] { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%231B3442' d='M0 12C30 4 58 5 92 10S160 17 200 11 268 3 306 8 362 15 390 9V20H0z'/%3E%3C/svg%3E"); --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%236F6A58' d='M0 24C18 20 30 9 56 6S100 5 114 12s12 9 18 12z'/%3E%3Cpath fill='none' stroke='%238E876F' stroke-width='1.3' stroke-linecap='round' d='M34 17q9-5 20-6M44 20q7-2 13-2'/%3E%3C/svg%3E"); }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%231B3442' d='M0 12C30 4 58 5 92 10S160 17 200 11 268 3 306 8 362 15 390 9V20H0z'/%3E%3C/svg%3E"); --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%236F6A58' d='M0 24C18 20 30 9 56 6S100 5 114 12s12 9 18 12z'/%3E%3Cpath fill='none' stroke='%238E876F' stroke-width='1.3' stroke-linecap='round' d='M34 17q9-5 20-6M44 20q7-2 13-2'/%3E%3C/svg%3E"); } }
+  :root[data-theme="dark"] {
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%233B322C' d='M0 7H390V20H0z'/%3E%3Cpath fill='%235A4B40' d='M0 7h390v2H0z'/%3E%3C/svg%3E");
+    --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%235E4E42' d='M22 7h88v13H22z'/%3E%3Cpath fill='%237A6757' d='M16 2h100v6H16z'/%3E%3Cpath fill='none' stroke='%2346392F' stroke-width='1.3' stroke-linecap='round' d='M46 9v8M86 9v8'/%3E%3C/svg%3E");
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%233B322C' d='M0 7H390V20H0z'/%3E%3Cpath fill='%235A4B40' d='M0 7h390v2H0z'/%3E%3C/svg%3E");
+      --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%235E4E42' d='M22 7h88v13H22z'/%3E%3Cpath fill='%237A6757' d='M16 2h100v6H16z'/%3E%3Cpath fill='none' stroke='%2346392F' stroke-width='1.3' stroke-linecap='round' d='M46 9v8M86 9v8'/%3E%3C/svg%3E");
+    }
+  }
   .token-bar, .input-bar, .diary-status { background: var(--sea); border-top: 0; }
   .token-bar { color: var(--ink-2); padding: 4px 16px 0; }
   body.chat-on .bear-dock::before { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 18px; background: var(--wave) center / 100% 100% no-repeat; pointer-events: none; z-index: 1; }
@@ -976,25 +984,57 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
   #more-overlay .drawer-foot { border-top:0; }
 
   /* ---------- 山头配色 ----------
-     底色、气泡、文字处处一样，用中性的公共色；每个山头只换按钮和底边。
+     除了小岛，底色、气泡、文字处处一样，用中性的公共色；每个山头只换按钮和底边。
      只作用在聊天页带 place-tint 的元素上。面板、弹窗、地图不带这个类，所以一直是公共色。
      body 的 data-place 由 index.html 的 syncPlaceColor() 写入；码头没有单独一套，直接用公共色。
      html 的 data-tone 是实际生效的深浅（light / dark），由 applyTheme() 写入。 */
   .place-tint { color: var(--ink); }
   .chat, .branch-bar { background: var(--bg); }   /* 自己铺底色，不然会透出 body 的公共色 */
 
-  /* 小岛：雾蓝的海，暖白的沙洲 */
+  /* 小岛：雾蓝的海，暖白的沙洲。只有这里连底色和文字也是自己的蓝，别的山头都用中性底色 */
   :root[data-tone="light"] body[data-place="isle"] .place-tint {
+    --bg: #E6EEF0;
+    --card: #F8F6EF;
+    --user: #FFFDF7;
+    --ink: #20303A;
+    --ink-2: #475C68;
+    --ink-3: #566B77;
     --accent: #2C5168;
     --accent-weak: rgba(44,81,104,0.09);
     --accent-line: rgba(44,81,104,0.30);
+    --line: rgba(32,62,80,0.13);
+    --code-head: rgba(32,62,80,0.04);
+    --code-bg: #D9E5E9;
     --sea: #C9DDE3;
     --lamp: #E3A63C;
+    --user-ink: var(--ink);
     --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23C9DDE3' d='M0 12C30 4 58 5 92 10S160 17 200 11 268 3 306 8 362 15 390 9V20H0z'/%3E%3C/svg%3E");
     --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%23EBDDC0' d='M0 24C18 20 30 9 56 6S100 5 114 12s12 9 18 12z'/%3E%3Cpath fill='none' stroke='%23CDB88F' stroke-width='1.3' stroke-linecap='round' d='M34 17q9-5 20-6M44 20q7-2 13-2'/%3E%3C/svg%3E");
   }
+  :root[data-tone="dark"] body[data-place="isle"] .place-tint {
+    --bg: #14222C;
+    --card: #1E303C;
+    --user: #2A4352;
+    --user-ink: #ECEBE2;
+    --ink: #E9E8DF;
+    --ink-2: #AEBFC7;
+    --ink-3: #8DA1AB;
+    --accent: #F0CD86;
+    --on-accent: #1B2A33;
+    --accent-weak: rgba(240,205,134,0.11);
+    --accent-line: rgba(240,205,134,0.32);
+    --line: rgba(205,225,235,0.12);
+    --code-bg: #0F1A22;
+    --code-head: rgba(229,237,230,0.05);
+    --scrim: rgba(0,0,0,0.5);
+    --danger: #E09189;
+    --sea: #1B3442;
+    --lamp: #F6D184;
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%231B3442' d='M0 12C30 4 58 5 92 10S160 17 200 11 268 3 306 8 362 15 390 9V20H0z'/%3E%3C/svg%3E");
+    --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%236F6A58' d='M0 24C18 20 30 9 56 6S100 5 114 12s12 9 18 12z'/%3E%3Cpath fill='none' stroke='%238E876F' stroke-width='1.3' stroke-linecap='round' d='M34 17q9-5 20-6M44 20q7-2 13-2'/%3E%3C/svg%3E");
+  }
 
-  /* 苦甜：带海雾的灰绿，旧纸米白，底边是山坡 */
+  /* 苦甜：旧纸和草坡，底边是山坡 */
   :root[data-tone="light"] body[data-place="hill"] .place-tint {
     --accent: #3D6555;
     --accent-weak: rgba(61,101,85,0.09);
@@ -1004,8 +1044,17 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
     --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23C3D3B8' d='M0 17C60 15 110 11 180 11S310 8 390 1V20H0z'/%3E%3C/svg%3E");
     --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%23AFC4A2' d='M0 24C20 19 34 8 62 6S106 8 118 15s8 7 14 9z'/%3E%3Cpath fill='none' stroke='%2386A07A' stroke-width='1.3' stroke-linecap='round' d='M20 17l-2-7M24 15l1-7M112 14l2-7M116 16l4-6'/%3E%3Cg fill='%23FFF8E2'%3E%3Ccircle cx='17' cy='9' r='2.200'/%3E%3Ccircle cx='121' cy='9' r='2.200'/%3E%3C/g%3E%3C/svg%3E");
   }
+  :root[data-tone="dark"] body[data-place="hill"] .place-tint {
+    --accent: #AACDB5;
+    --accent-weak: rgba(170,205,181,0.11);
+    --accent-line: rgba(170,205,181,0.32);
+    --sea: #2E3D31;
+    --lamp: #EBC271;
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%232E3D31' d='M0 17C60 15 110 11 180 11S310 8 390 1V20H0z'/%3E%3C/svg%3E");
+    --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%23435843' d='M0 24C20 19 34 8 62 6S106 8 118 15s8 7 14 9z'/%3E%3Cpath fill='none' stroke='%236E8A6A' stroke-width='1.3' stroke-linecap='round' d='M20 17l-2-7M24 15l1-7M112 14l2-7M116 16l4-6'/%3E%3Cg fill='%23D8D3BE'%3E%3Ccircle cx='17' cy='9' r='2.200'/%3E%3Ccircle cx='121' cy='9' r='2.200'/%3E%3C/g%3E%3C/svg%3E");
+  }
 
-  /* 灯塔：黄昏的淡紫，灯笼橙，底边是窗台 */
+  /* 灯塔：灯笼橙和黄昏紫，底边是窗台，小熊坐在叠好的围巾上 */
   :root[data-tone="light"] body[data-place="light"] .place-tint {
     --accent: #5A4688;
     --accent-weak: rgba(90,70,136,0.09);
@@ -1015,19 +1064,37 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
     --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23E8CBA6' d='M0 6H390V20H0z'/%3E%3Cpath fill='%23CFA777' d='M0 6h390v3H0z'/%3E%3C/svg%3E");
     --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%237E9CC4' d='M14 10q0-8 8-8h84q8 0 8 8v10H14z'/%3E%3Cpath fill='none' stroke='%23A9C0DD' stroke-width='1.6' stroke-linecap='round' d='M17 7h94'/%3E%3Cpath fill='none' stroke='%237E9CC4' stroke-width='2' stroke-linecap='round' d='M115 9l8 1M115 12l8 2'/%3E%3C/svg%3E");
   }
+  :root[data-tone="dark"] body[data-place="light"] .place-tint {
+    --accent: #CBB8EE;
+    --accent-weak: rgba(203,184,238,0.11);
+    --accent-line: rgba(203,184,238,0.32);
+    --sea: #44362B;
+    --lamp: #F2A65A;
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%2344362B' d='M0 6H390V20H0z'/%3E%3Cpath fill='%236B5239' d='M0 6h390v2.500H0z'/%3E%3C/svg%3E");
+    --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%234C6488' d='M14 10q0-8 8-8h84q8 0 8 8v10H14z'/%3E%3Cpath fill='none' stroke='%237D96BC' stroke-width='1.6' stroke-linecap='round' d='M17 7h94'/%3E%3Cpath fill='none' stroke='%234C6488' stroke-width='2' stroke-linecap='round' d='M115 9l8 1M115 12l8 2'/%3E%3C/svg%3E");
+  }
 
-  /* 蓝时屋：夜蓝的字，炉火砖红，底边是木地板和地毯 */
+  /* 蓝时屋：炉火砖红，底边是木地板和地毯 */
   :root[data-tone="light"] body[data-place="blue"] .place-tint {
     --accent: #8C4430;
     --accent-weak: rgba(140,68,48,0.09);
     --accent-line: rgba(140,68,48,0.30);
-    --sea: #D9B497;
+    --sea: #E4C6AE;
     --lamp: #E58B35;
-    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23D9B497' d='M0 8H390V20H0z'/%3E%3Cpath fill='%23BE9272' d='M0 8h390v2H0z'/%3E%3C/svg%3E");
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23E4C6AE' d='M0 8H390V20H0z'/%3E%3Cpath fill='%23C79D7F' d='M0 8h390v2H0z'/%3E%3C/svg%3E");
     --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cellipse cx='66' cy='9' rx='63' ry='8' fill='%23A65443'/%3E%3Cellipse cx='66' cy='8.500' rx='52' ry='5.500' fill='%23E9CDA6'/%3E%3Cellipse cx='66' cy='8' rx='40' ry='4' fill='%235B6E92'/%3E%3C/svg%3E");
   }
+  :root[data-tone="dark"] body[data-place="blue"] .place-tint {
+    --accent: #F0A68B;
+    --accent-weak: rgba(240,166,139,0.11);
+    --accent-line: rgba(240,166,139,0.32);
+    --sea: #472F28;
+    --lamp: #F2A65A;
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23472F28' d='M0 8H390V20H0z'/%3E%3Cpath fill='%236E4A3C' d='M0 8h390v2H0z'/%3E%3C/svg%3E");
+    --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cellipse cx='66' cy='9' rx='63' ry='8' fill='%237C3F33'/%3E%3Cellipse cx='66' cy='8.500' rx='52' ry='5.500' fill='%23B39A78'/%3E%3Cellipse cx='66' cy='8' rx='40' ry='4' fill='%2343527A'/%3E%3C/svg%3E");
+  }
 
-  /* Guest Star：雪地的白，灰泥，油灯黄，底边是积雪 */
+  /* Guest Star：油灯黄，底边是积雪 */
   :root[data-tone="light"] body[data-place="guest"] .place-tint {
     --accent: #7D5719;
     --accent-weak: rgba(125,87,25,0.09);
@@ -1036,4 +1103,13 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
     --lamp: #EDB03E;
     --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%23DCE5EF' d='M0 9C40 3 80 4 120 9S200 14 250 8 340 4 390 8V20H0z'/%3E%3C/svg%3E");
     --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%23FFFFFF' d='M0 24C10 13 30 7 58 6S108 8 120 15s8 7 12 9z'/%3E%3Cpath fill='none' stroke='%23C3D0DF' stroke-width='1.3' stroke-linecap='round' d='M30 18q12-5 24-5M82 13q12 1 18 5'/%3E%3C/svg%3E");
+  }
+  :root[data-tone="dark"] body[data-place="guest"] .place-tint {
+    --accent: #F0CD86;
+    --accent-weak: rgba(240,205,134,0.11);
+    --accent-line: rgba(240,205,134,0.32);
+    --sea: #2F3947;
+    --lamp: #F6D184;
+    --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 20' preserveAspectRatio='none'%3E%3Cpath fill='%232F3947' d='M0 9C40 3 80 4 120 9S200 14 250 8 340 4 390 8V20H0z'/%3E%3C/svg%3E");
+    --isle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 24'%3E%3Cpath fill='%238896AA' d='M0 24C10 13 30 7 58 6S108 8 120 15s8 7 12 9z'/%3E%3Cpath fill='none' stroke='%236D7B90' stroke-width='1.3' stroke-linecap='round' d='M30 18q12-5 24-5M82 13q12 1 18 5'/%3E%3C/svg%3E");
   }
