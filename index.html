@@ -38,7 +38,6 @@
       <span class="branch-line"><span id="branch-label">主线</span><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
     </span>
   </button>
-  <button hidden id="gs-lamp" onclick="wlOpen();wlPlace('guest')" aria-label="Guest Star">✦</button>
   <button class="icon-btn" title="搜索" onclick="openSearch()" aria-label="搜索消息">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
   </button>
@@ -185,12 +184,17 @@
         <button type="button" onclick="openSearch()" aria-label="搜索消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
         <button type="button" onclick="closeDrawer()" aria-label="回到聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <button type="button" class="wmap-place" data-place="hill" onclick="mapGo('hill')" style="left:2%;top:25%;width:42%;height:18%"><span>苦甜<i id="hill-alert" hidden>有新纸条</i></span></button>
-      <button type="button" class="wmap-place" data-place="guest" onclick="mapGo('guest')" style="left:64%;top:26%;width:35%;height:15.5%"><span>Guest Star</span></button>
-      <button type="button" class="wmap-place" data-place="isle" onclick="mapGo('isle')" style="left:28%;top:38%;width:44%;height:24%"><span>小岛</span></button>
-      <button type="button" class="wmap-place" data-place="blue" onclick="mapGo('blue')" style="left:2%;top:60%;width:38%;height:17.5%"><span>蓝时屋</span></button>
-      <button type="button" class="wmap-place" data-place="light" onclick="mapGo('light')" style="left:67%;top:57%;width:32%;height:22%"><span>灯塔</span></button>
-      <button type="button" class="wmap-place" data-place="dock" onclick="mapGo('dock')" style="left:16%;top:80%;width:69%;height:18%"><span>码头</span></button>
+      <!-- 名牌和星星的百分比按底图算，所以放在和底图一样大的框里，不受刘海留白影响 -->
+      <div class="wmap-places">
+        <!-- Guest Star 的灯：挂在雪山顶上，亮度由 guestLight() 决定，正在聊天时最亮 -->
+        <button type="button" class="wmap-star" id="gs-lamp" hidden onclick="mapGo('guest')" aria-label="Guest Star">✦</button>
+        <button type="button" class="wmap-place" data-place="hill" onclick="mapGo('hill')" style="left:2%;top:25%;width:42%;height:18%"><span>苦甜<i id="hill-alert" hidden>有新纸条</i></span></button>
+        <button type="button" class="wmap-place" data-place="guest" onclick="mapGo('guest')" style="left:64%;top:26%;width:35%;height:15.5%"><span>Guest Star</span></button>
+        <button type="button" class="wmap-place" data-place="isle" onclick="mapGo('isle')" style="left:28%;top:38%;width:44%;height:24%"><span>小岛</span></button>
+        <button type="button" class="wmap-place" data-place="blue" onclick="mapGo('blue')" style="left:2%;top:60%;width:38%;height:17.5%"><span>蓝时屋</span></button>
+        <button type="button" class="wmap-place" data-place="light" onclick="mapGo('light')" style="left:67%;top:57%;width:32%;height:22%"><span>灯塔</span></button>
+        <button type="button" class="wmap-place" data-place="dock" onclick="mapGo('dock')" style="left:16%;top:80%;width:69%;height:18%"><span>码头</span></button>
+      </div>
     </div></div>
     <button class="backup-hint" id="backup-hint" style="display:none" type="button" onclick="exportBackup()"></button>
     <nav class="wmap-nav" aria-label="大家共用">
@@ -408,7 +412,7 @@
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       </div>
-      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · 收键盘时输入框立刻收起</div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · Guest Star 的星星挂到地图上 · 收键盘时输入框立刻收起</div>
     </div>
   </div>
 </div>
@@ -7071,7 +7075,6 @@
   function guestLight() {
     const c=guestOwner(), lamp=$('gs-lamp');
     lamp.hidden=!c;
-    document.body.classList.toggle('gs-lit',!!c);
     if (!c) return;
     const live=isLoading && activeCompanionId===c.id;
     const reading=c.memSync && memSrvReady();
@@ -7701,7 +7704,7 @@
     return placeOf(c);
   }
   function syncPlaceColor() {
-    document.body.dataset.place = chatPlace();
+    document.body.dataset.home = chatPlace();
     syncStatusBarColor();
   }
   function wlRoomSync() {
