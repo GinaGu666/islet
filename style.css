@@ -955,7 +955,7 @@ body.gs-lit:has(.overlay.show)::after { content:""; position:fixed; top:calc(var
   .wmap .backup-hint { margin-top:8px; background:#ffffff14; color:#dbe4ee; flex:none; }
   .wmap .backup-hint b { color:#ffd98f; }
   .wmap-nav { flex:none; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); background:#10233c; border-top:1px solid #ffe0a82e; padding-bottom:var(--safe-bottom); }
-  .wmap-nav button { min-height:54px; font-size:15px; font-family:inherit; }
+  .wmap-nav button { min-height:54px; padding:0 2px; white-space:nowrap; font-size:15px; font-family:inherit; }
   #shelf-count { display:inline-block; margin-left:3px; min-width:18px; padding:1px 5px; border-radius:20px; background:#b94e4e; color:#fff; font-size:11px; text-align:center; }
   #shelf-count[hidden] { display:none; }
   .wmap-boat { animation:wmap-bob 4.5s ease-in-out infinite; }
