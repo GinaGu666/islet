@@ -446,6 +446,10 @@
       <div class="route-heading"><label for="route-select">指定供应商</label><button type="button" onclick="loadRouteOptions()">刷新列表</button></div>
       <select class="field" id="route-select" onchange="saveRouteSelection()" aria-describedby="route-model route-status route-note"></select>
       <div class="route-note" id="route-model"></div>
+      <div class="route-note" id="sol-tier" hidden>
+        <label><input type="checkbox" id="sol-flex" onchange="saveSolFlex()"> 优先使用 Flex（可能等得更久）</label>
+        <div id="sol-tier-note"></div>
+      </div>
       <div class="route-note" id="route-status" role="status"></div>
       <div class="route-note" id="route-note">按模型保存，同模型的角色及提炼等请求共用。指定后不可用会报错，不切换供应商；仍通过 OpenRouter。</div>
     </div>
@@ -2905,7 +2909,7 @@
       const ts = Date.now(), prev = cachePrevious.get(id);
       const now = { ts, block, start, core, epi, rel, history, system:diagHash(system),
         tools:diagHash([payload.tools,payload.tool_choice]), model:payload.model,
-        route:diagHash(payload.provider), thinking:diagHash(payload.reasoning) };
+        route:diagHash(payload.service_tier ? [payload.provider, payload.service_tier] : payload.provider), thinking:diagHash(payload.reasoning) };
       const changes = [];
       let first = null;
       if (prev) {
@@ -3802,8 +3806,30 @@
   }
   function modelRoute(model) { const policy = claudeProvider(model); return policy ? (policy.only?.[0] || '') : (readModelRoutes()[routingModel(model)] || ''); }
   function routeName(slug) { return ({ anthropic: 'Anthropic', 'claude-on-aws': 'Claude Platform on AWS', 'amazon-bedrock': 'Amazon Bedrock', 'google-vertex': 'Google Vertex', azure: 'Azure' })[slug] || slug; }
+  function isSol56(model) { return routingModel(model).toLowerCase() === 'openai/gpt-5.6-sol'; }
+  function solFlexEnabled() { return localStorage.getItem('islet_sol56_flex') !== 'off'; }
+  function supportsSolFlex(route) { return !route || route === 'openai'; }
+  function syncSolTier(model, route) {
+    $('sol-tier').hidden = !isSol56(model);
+    if (!isSol56(model)) return;
+    const box = $('sol-flex');
+    box.disabled = !supportsSolFlex(route);
+    box.checked = !box.disabled && solFlexEnabled();
+    $('sol-tier-note').textContent = box.disabled
+      ? '当前供应商未启用 Flex。选择自动或 OpenAI 即可使用。'
+      : '此设置适用于所有 GPT-5.6 Sol 请求，包括聊天和记忆提炼。';
+  }
+  function saveSolFlex() {
+    const model = $('route-panel').dataset.model;
+    const route = modelRoute(model);
+    if (!isSol56(model) || model !== routingModel(selectedModel) || !supportsSolFlex(route)) return;
+    if (isLoading) toast('等这条回复结束后再切换档位');
+    else lsSet('islet_sol56_flex', $('sol-flex').checked ? 'on' : 'off');
+    syncSolTier(model, route);
+  }
   function applyModelRoute(payload, model) {
-    if (routingModel(payload.model || model).toLowerCase() === 'openai/gpt-5.6-sol') {
+    if (isSol56(payload.model || model)) {
+      if (supportsSolFlex(modelRoute(model)) && solFlexEnabled()) payload.service_tier = 'flex';
       payload.prompt_cache_options = { ...payload.prompt_cache_options, ttl: '30m' };
     }
     const fixed = claudeProvider(payload.model || model);
@@ -3900,6 +3926,7 @@
     if (panel.hidden) return;
     const model = routingModel(selectedModel), sel = $('route-select'), saved = modelRoute(model);
     panel.dataset.model = model;
+    syncSolTier(model, saved);
     sel.replaceChildren(routeOption('', '自动选择（OpenRouter）'));
     if (saved) sel.appendChild(routeOption(saved, routeName(saved) + '（已指定）'));
     sel.value = saved;
@@ -3951,6 +3978,7 @@
     if (isLoading) { sel.value = modelRoute(model); toast('等这条回复结束后再换供应商'); return; }
     const routes = readModelRoutes(); if (chosen) routes[model] = chosen; else delete routes[model];
     if (!lsSet('islet_or_routes', JSON.stringify(routes))) { sel.value = modelRoute(model); return; }
+    syncSolTier(model, chosen);
     updatePill();
     $('route-status').textContent = chosen ? '已指定 ' + routeName(chosen) + '；不可用会报错，不切换供应商。' : '已恢复自动选择。';
   }
