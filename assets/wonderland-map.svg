@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 740" width="1170" height="2220">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#182a52"/><stop offset=".5" stop-color="#4a5c95"/><stop offset=".8" stop-color="#a988ab"/><stop offset="1" stop-color="#f3bd95"/></linearGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#c79fa6"/><stop offset=".07" stop-color="#7f8fb4"/><stop offset=".35" stop-color="#456c94"/><stop offset="1" stop-color="#142d4e"/></linearGradient>
+<linearGradient id="hill" x2="0" y2="1"><stop stop-color="#8fa878"/><stop offset="1" stop-color="#3f6a60"/></linearGradient>
+<linearGradient id="snow" x2="0" y2="1"><stop stop-color="#f1ecf5"/><stop offset="1" stop-color="#8f9fc6"/></linearGradient>
+<linearGradient id="wood" x2="0" y2="1"><stop stop-color="#34605a"/><stop offset="1" stop-color="#183b44"/></linearGradient>
+<linearGradient id="cliff" x2="0" y2="1"><stop stop-color="#7d9178"/><stop offset="1" stop-color="#3d5663"/></linearGradient>
+<linearGradient id="isle" x2="0" y2="1"><stop stop-color="#a3b67e"/><stop offset="1" stop-color="#547b63"/></linearGradient>
+<linearGradient id="tower" x2="1"><stop stop-color="#fff3d9"/><stop offset="1" stop-color="#b9a89c"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#ffd98a" stop-opacity=".85"/><stop offset="1" stop-color="#ffb55c" stop-opacity="0"/></radialGradient>
+<g id="pine"><path fill="#153640" d="M-1.5 0h3v5h-3z"/><path d="M0-30L8-15H4.500L11-4H-11L-4.500-15H-8z"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h390v215H0z"/>
+<g fill="#fff4d8"><g><circle cx="36" cy="96" r="1.200"/><circle cx="212" cy="30" r="1.300"/><circle cx="300" cy="104" r="1"/></g><circle cx="118" cy="82" r=".9"/><circle cx="170" cy="112" r="1"/><circle cx="352" cy="78" r="1.100"/><circle cx="20" cy="22" r=".9"/><circle cx="236" cy="62" r=".8"/><circle cx="80" cy="128" r=".9"/><circle cx="292" cy="22" r="1"/><path transform="translate(-42 34)" d="M291 46a15 15 0 1 0 17 20q-20 5-17-20"/></g>
+<path fill="#e9b7b4" opacity=".35" d="M0 150q60-13 120-4t130-5q-70 20-130 14T0 160zM110 176q70-10 150 0q-80 9-150 0"/>
+<path fill="url(#sea)" d="M0 205h390v535H0z"/>
+<path fill="#ffdcb0" opacity=".55" d="M150 207h92l-22 3 14 3h-66l12-3zM172 218h52l-13 3h-28zM180 227h32l-10 2h-14z"/>
+
+<!-- 雪山 -->
+<path fill="#7f87b3" d="M196 208l34-32 18 14 34-52 26 34 22-40 28 38 32-36v80z"/>
+<path fill="#eee8f3" d="M282 138l26 34-13-5-8 11-9-13-12 7zM330 132l28 38-15-7-8 10-9-12-10 4zM390 134v26l-12-8-10 7zM230 176l18 14-9-1-7 5-6-6-10 2z"/>
+<path fill="url(#snow)" d="M206 212q50-16 92-6t92-12v124q-34 16-70 4t-58-28q-10-26-34-38t-22-44z"/>
+<path fill="#fff" opacity=".45" d="M236 222q50-14 96-2t58-8v14q-34 12-78 6t-76-10z"/>
+<g fill="#38577a"><use href="#pine" transform="translate(262 232) scale(.8)"/><use href="#pine" transform="translate(277 238)"/><use href="#pine" transform="translate(370 236) scale(1.100)"/><use href="#pine" transform="translate(384 252) scale(.9)"/><use href="#pine" transform="translate(252 246) scale(.65)"/></g>
+<circle cx="326" cy="248" r="42" fill="url(#glow)"/>
+<path fill="#6b4838" d="M301 240h50v22h-50z"/><path stroke="#4b3130" d="M301 247h50m-50 7h50"/><path fill="#fbf8ff" d="M294 242l12-20h40l12 20q-6 4-11 0-6 4-12 0-6 4-13 0-6 4-13 0-7 4-15 0z"/><path fill="#57413f" d="M338 212h7v14h-7z"/><path fill="#ffdd8d" d="M308 245h11v10h-11zM334 245h11v10h-11z"/><path fill="#3f2a2a" d="M322 246h8v16h-8z"/><path fill="none" stroke="#fff" opacity=".5" stroke-width="3" stroke-linecap="round" d="M342 208q-6-8 1-15t-2-15"/>
+<path fill="#ffe0a0" opacity=".3" d="M306 264h42l14 16h-66z"/>
+
+<!-- 青山 -->
+<path fill="#6d8a86" d="M0 190q50-22 96-4t74 26H0z"/>
+<path fill="url(#hill)" d="M0 214q46-26 98-14t84 42q14 26-8 44t-58 24-116 16z"/>
+<path fill="#bcc98f" opacity=".5" d="M0 218q50-24 100-10 36 9 60 32-60-26-160-10z"/>
+<path fill="none" stroke="#e3d3a5" stroke-width="4" opacity=".65" stroke-linecap="round" d="M96 262q-26 10-8 22t16 24"/>
+<circle cx="96" cy="238" r="36" fill="url(#glow)" opacity=".7"/>
+<path fill="#4c3730" d="M73 244h4v18h-4zM114 244h4v18h-4z"/><path fill="#9a6b49" d="M66 239h59l4 6H62z"/><path fill="#fff4da" d="M96 238q-9-7-21-3l3-8q11-3 18 3 7-6 18-3l3 8q-12-4-21 3z"/><path stroke="#b99f80" d="M96 230v8"/><path fill="#ffe7a3" d="M120 228h5v9h-5z"/><path fill="#5b4133" d="M80 258h34v4H80z"/>
+<g fill="none" stroke="#41543f" stroke-width="2.500" stroke-linecap="round"><path d="M28 262q4-28-2-52"/></g><g fill="#6f8f5f"><ellipse cx="26" cy="206" rx="24" ry="18"/><ellipse cx="12" cy="218" rx="16" ry="12"/><ellipse cx="40" cy="220" rx="14" ry="10"/></g><path fill="#a6ba7c" opacity=".7" d="M8 200q14-14 34-3-18-3-34 3"/>
+<g fill="#fff3dc"><circle cx="50" cy="272" r="1.600"/><circle cx="60" cy="282" r="1.400"/><circle cx="130" cy="262" r="1.500"/><circle cx="142" cy="272" r="1.400"/><circle cx="36" cy="288" r="1.500"/><circle cx="120" cy="284" r="1.400"/></g>
+
+<g fill="none" stroke="#cfe0ea" opacity=".38" stroke-linecap="round"><path d="M196 290h34m10 6h20M150 330h30m-92 14h42M280 344h52m-26 7h50M40 372h38m-20 7h48M300 392h30M132 462h40m22 9h44M176 498h52m-60 54h34m30 14h24M22 612h50m-28 8h44M300 624h50m-32 8h46M30 666h36m260 14h34"/></g>
+
+<!-- 小岛：两棵长在一起的树 -->
+<ellipse cx="196" cy="424" rx="92" ry="17" fill="#d5e8ea" opacity=".3"/>
+<path fill="#ead2a4" d="M108 418q22-20 88-22t92 22q-20 16-92 16t-88-16z"/>
+<path fill="url(#isle)" d="M122 413q20-25 74-28t78 28q-24 11-78 11t-74-11z"/>
+<circle cx="232" cy="396" r="34" fill="url(#glow)"/>
+<path fill="#f4e4c6" d="M214 384h38v25h-38z"/><path fill="#a9573f" d="M207 387l26-22 26 22z"/><path fill="#7d4033" d="M244 364h6v14h-6z"/><path fill="#ffdc87" d="M219 390h9v9h-9z"/><path fill="#5d4034" d="M235 391h10v18h-10z"/>
+<g fill="none" stroke="#59423a" stroke-linecap="round"><path stroke-width="7" d="M160 411q18-24 6-46-6-16-14-28"/><path stroke-width="6" stroke="#715344" d="M178 411q-20-22-7-46 6-14 14-30"/><path stroke-width="3" d="M160 350l-20-10m38 8l20-8"/></g>
+<g fill="#3e6b57"><ellipse cx="146" cy="332" rx="30" ry="24"/><ellipse cx="192" cy="330" rx="30" ry="25"/><ellipse cx="169" cy="312" rx="32" ry="24"/></g><g fill="#6d9a68"><ellipse cx="140" cy="325" rx="21" ry="15"/><ellipse cx="195" cy="321" rx="21" ry="15"/><ellipse cx="166" cy="303" rx="23" ry="14"/></g><g fill="#b2c987" opacity=".8"><ellipse cx="134" cy="319" rx="9" ry="5"/><ellipse cx="160" cy="297" rx="11" ry="5"/><ellipse cx="190" cy="314" rx="10" ry="5"/></g>
+<path fill="none" stroke="#f3dfb2" stroke-width="4" stroke-linecap="round" d="M240 411q-4 9-24 14"/>
+<path fill="#8b7467" d="M198 409q-1-6 6-7t8 7zM124 412q1-5 6-4t5 5z"/>
+
+<!-- 林子 -->
+<path fill="url(#wood)" d="M0 446q50-24 98-6t62 54q6 32-28 46T0 566z"/>
+<path fill="#24505a" d="M0 556q90-4 134-18-8 20-46 28T0 580z"/>
+<g fill="#214e50"><use href="#pine" transform="translate(12 462) scale(1.300)"/><use href="#pine" transform="translate(36 456) scale(1.500)"/><use href="#pine" transform="translate(64 452) scale(1.300)"/><use href="#pine" transform="translate(92 456) scale(1.400)"/><use href="#pine" transform="translate(118 470) scale(1.200)"/></g>
+<g fill="#2f6660"><use href="#pine" transform="translate(22 482) scale(1.500)"/><use href="#pine" transform="translate(134 494) scale(1.300)"/><use href="#pine" transform="translate(8 512) scale(1.400)"/></g>
+<circle cx="80" cy="506" r="46" fill="url(#glow)"/>
+<path fill="#8a8490" d="M50 494h60v31H50z"/><path fill="#a9a2a8" d="M54 498h9v5h-9zM100 512h8v5h-8zM52 514h8v5h-8zM86 497h9v4h-9z"/><path fill="#33456a" d="M41 497l16-31h46l16 31z"/><path fill="#4c628c" d="M57 466h46l3 6H54zM49 482h62l2 4H47z"/><path fill="#6d6570" d="M92 455h9v16h-9z"/><path fill="#6f3f2b" d="M69 525v-18q7-9 14 0v18z"/><path fill="#ffd98a" d="M89 503h14v13H89zM71 474l8-8 8 8v8H71z"/><path stroke="#5a3a2c" d="M96 503v13m-7-7h14"/><g fill="#8c9ee0"><circle cx="56" cy="523" r="4"/><circle cx="62" cy="526" r="3.500"/><circle cx="105" cy="525" r="3.500"/></g><path fill="#ffdf9f" opacity=".3" d="M68 527h17l10 14H60z"/>
+
+<!-- 灯塔 -->
+<path fill="#5d6a78" d="M252 548q8-26 34-34l104-10v78q-60 12-100 0t-38-34z"/>
+<path fill="url(#cliff)" d="M262 533q20-28 62-28t66-12v64q-50 12-86 4t-42-28z"/>
+<path fill="#d9c9a4" opacity=".7" d="M324 536q-20 8-6 16t-14 16l-12-3q14-6 8-12t14-17z"/>
+<circle cx="322" cy="455" r="44" fill="url(#glow)"/>
+<path fill="url(#tower)" d="M311 468h22l7 70h-36z"/><path fill="#b85f48" d="M309 486h26l2 17h-30z"/><path fill="#2c435a" d="M305 463h34l-4 7h-26zM309 446l13-12 13 12z"/><path fill="#ffe9a6" d="M312 446h20v17h-20z"/><path stroke="#2c435a" d="M318 446v17m8-17v17"/><path fill="#2c435a" d="M317 538v-13q5-7 10 0v13zM321 430h2v6h-2z"/><path fill="#ffdc8c" d="M319 509h6v7h-6z"/>
+<path fill="#e4d3b4" d="M342 521h30v18h-30z"/><path fill="#a9573f" d="M337 523l20-14 20 14z"/><path fill="#ffdc8c" d="M348 526h7v7h-7zM360 526h7v7h-7z"/>
+
+<!-- 码头 -->
+<path fill="#0b1f38" opacity=".35" d="M166 618h66l24 122H142z"/>
+<path fill="#a87a58" d="M172 610h50l18 130h-86z"/><path stroke="#6e4a39" stroke-width="1.600" d="M171 622h53m-55 14h57m-59 14h61m-63 15h65m-68 16h70m-72 17h74m-77 18h79"/><path fill="#c79a70" d="M118 640h53l-2 12h-51zM225 640h53v12h-51z"/>
+<g fill="#533a33"><path d="M168 602h6v28h-6zM220 602h6v28h-6zM114 634h5v24h-5zM277 634h5v24h-5zM153 690h7v36h-7zM234 690h7v36h-7z"/></g>
+<circle cx="171" cy="598" r="22" fill="url(#glow)"/><circle cx="223" cy="598" r="22" fill="url(#glow)"/><path fill="#ffe7a3" d="M168 594h6v8h-6zM220 594h6v8h-6z"/>
+</svg>

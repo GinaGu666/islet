@@ -25,7 +25,7 @@ const path = require('node:path');
       messages.push({role:'assistant',content:'一封信 <img>',ts:Date.now(),freeNote:'mail'});
       saveCurrent();switchCompanion('a');wlOpen();
     });
-    await p.click('#wl-places button:last-child');
+    await p.evaluate(()=>mapGo('blue'));
     await p.locator('#wl-panel article button').last().click();
     await p.click('#dlg-btns button:first-child');
     await p.click('#blue-move');
