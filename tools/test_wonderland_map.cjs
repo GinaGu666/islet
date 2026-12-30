@@ -71,12 +71,12 @@ const path = require('node:path');
     await p.click('#dock-add'); await p.fill('#dlg-input', '新来的'); await p.click('#dlg-btns button:first-child');
     await p.waitForFunction(() => activeCompanion().name === '新来的');
     // 公共功能都还打得开
-    for (const [sel, id] of [['.wmap-nav button:nth-child(1)','moments-overlay'],['.wmap-nav button:nth-child(2)','arena-overlay'],['.wmap-nav button:nth-child(3)','shelf-overlay'],['.wmap-nav button:nth-child(4)','habit-overlay'],['.wmap-top button:first-child','search-overlay']]) {
+    for (const [sel, id] of [['.wmap-nav button:nth-child(1)','moments-overlay'],['.wmap-nav button:nth-child(2)','shelf-overlay'],['.wmap-nav button:nth-child(3)','memory-overlay'],['.wmap-nav button:nth-child(4)','chat-stats-overlay'],['.wmap-top button:first-child','search-overlay']]) {
       await p.evaluate(() => openDrawer()); await p.click(sel);
       assert.equal(await shown(p, id), true, id); assert.equal(await shown(p, 'drawer-overlay'), false);
       await p.evaluate(id => hide(id), id); await p.waitForTimeout(250);
     }
-    for (const [i, id] of ['chat-stats-overlay','memory-overlay','quotes-overlay','setup-overlay'].entries()) {
+    for (const [i, id] of ['arena-overlay','habit-overlay','quotes-overlay','setup-overlay'].entries()) {
       await p.evaluate(() => openDrawer()); await p.click('.wmap-nav button:nth-child(5)');
       await p.locator('#more-overlay .foot-row').nth(i).click();
       assert.equal(await shown(p, id), true, id); assert.equal(await shown(p, 'more-overlay'), false);
