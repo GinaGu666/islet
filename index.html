@@ -38,7 +38,6 @@
       <span class="branch-line"><span id="branch-label">主线</span><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
     </span>
   </button>
-  <button hidden id="gs-lamp" onclick="wlOpen();wlPlace('guest')" aria-label="Guest Star">✦</button>
   <button class="icon-btn" title="搜索" onclick="openSearch()" aria-label="搜索消息">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
   </button>
@@ -185,12 +184,17 @@
         <button type="button" onclick="openSearch()" aria-label="搜索消息"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
         <button type="button" onclick="closeDrawer()" aria-label="回到聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <button type="button" class="wmap-place" data-place="hill" onclick="mapGo('hill')" style="left:2%;top:25%;width:42%;height:18%"><span>苦甜<i id="hill-alert" hidden>有新纸条</i></span></button>
-      <button type="button" class="wmap-place" data-place="guest" onclick="mapGo('guest')" style="left:64%;top:26%;width:35%;height:15.5%"><span>Guest Star</span></button>
-      <button type="button" class="wmap-place" data-place="isle" onclick="mapGo('isle')" style="left:28%;top:38%;width:44%;height:24%"><span>小岛</span></button>
-      <button type="button" class="wmap-place" data-place="blue" onclick="mapGo('blue')" style="left:2%;top:60%;width:38%;height:17.5%"><span>蓝时屋</span></button>
-      <button type="button" class="wmap-place" data-place="light" onclick="mapGo('light')" style="left:67%;top:57%;width:32%;height:22%"><span>灯塔</span></button>
-      <button type="button" class="wmap-place" data-place="dock" onclick="mapGo('dock')" style="left:16%;top:80%;width:69%;height:18%"><span>码头</span></button>
+      <!-- 名牌和星星的百分比按底图算，所以放在和底图一样大的框里，不受刘海留白影响 -->
+      <div class="wmap-places">
+        <!-- Guest Star 的灯：挂在雪山顶上，亮度由 guestLight() 决定，正在聊天时最亮 -->
+        <button type="button" class="wmap-star" id="gs-lamp" hidden onclick="mapGo('guest')" aria-label="Guest Star">✦</button>
+        <button type="button" class="wmap-place" data-place="hill" onclick="mapGo('hill')" style="left:2%;top:25%;width:42%;height:18%"><span>苦甜<i id="hill-alert" hidden>有新纸条</i></span></button>
+        <button type="button" class="wmap-place" data-place="guest" onclick="mapGo('guest')" style="left:64%;top:26%;width:35%;height:15.5%"><span>Guest Star</span></button>
+        <button type="button" class="wmap-place" data-place="isle" onclick="mapGo('isle')" style="left:28%;top:38%;width:44%;height:24%"><span>小岛</span></button>
+        <button type="button" class="wmap-place" data-place="blue" onclick="mapGo('blue')" style="left:2%;top:60%;width:38%;height:17.5%"><span>蓝时屋</span></button>
+        <button type="button" class="wmap-place" data-place="light" onclick="mapGo('light')" style="left:67%;top:57%;width:32%;height:22%"><span>灯塔</span></button>
+        <button type="button" class="wmap-place" data-place="dock" onclick="mapGo('dock')" style="left:16%;top:80%;width:69%;height:18%"><span>码头</span></button>
+      </div>
     </div></div>
     <button class="backup-hint" id="backup-hint" style="display:none" type="button" onclick="exportBackup()"></button>
     <nav class="wmap-nav" aria-label="大家共用">
@@ -408,7 +412,7 @@
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       </div>
-      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · 顶栏合成一行 · 模型移进输入框</div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · Guest Star 的星星挂到地图上 · 收键盘时输入框立刻收起</div>
     </div>
   </div>
 </div>
@@ -7071,7 +7075,6 @@
   function guestLight() {
     const c=guestOwner(), lamp=$('gs-lamp');
     lamp.hidden=!c;
-    document.body.classList.toggle('gs-lit',!!c);
     if (!c) return;
     const live=isLoading && activeCompanionId===c.id;
     const reading=c.memSync && memSrvReady();
@@ -7701,7 +7704,7 @@
     return placeOf(c);
   }
   function syncPlaceColor() {
-    document.body.dataset.place = chatPlace();
+    document.body.dataset.home = chatPlace();
     syncStatusBarColor();
   }
   function wlRoomSync() {
@@ -10585,6 +10588,8 @@
   let composerTyping = false;
   let composerTouched = false;   // 手指正按在输入栏里
   let quietFocus = false;        // 这次聚焦是程序做的，不是她点的
+  let barReleasedAt = -1000;     // 上次在输入栏里松手的时间
+  let mouseHeld = false;         // 电脑上鼠标正按着：松开前页面挪动，点击会落空
   let collapseTimer = null;      // 等着收起的那一次；同一时间只留一个
 
   function syncComposer() {
@@ -10607,19 +10612,29 @@
     composerTyping = true;
     syncComposer();
   }
-  // 点模型、＋、发送时，输入框会先失去焦点。如果马上收起，按钮会在手指底下挪走，点就落空了。
-  // 所以手指还按着时不收，松手后再等一会儿，让点击先生效。
-  // 每次都从头计时：上一次留下的定时器不取消的话，会在这次松手后立刻触发。
+  // 该收就收。手指还按着、光标还在、＋菜单开着，都不收
+  function collapseIfDone() {
+    cancelCollapse();
+    if (composerTouched) return;
+    if (document.activeElement === $('msg-input')) return;
+    if (!$('plus-menu').hidden) return;
+    composerTyping = false;
+    syncComposer();
+  }
+  // 兜底：正常情况下点击一生效就收了，等不到点击时才靠它。
+  // 每次都从头计时，不取消上一次的话，会在这次松手后立刻触发。
   function stopTypingSoon() {
     cancelCollapse();
-    collapseTimer = setTimeout(() => {
-      collapseTimer = null;
-      if (composerTouched) return;
-      if (document.activeElement === $('msg-input')) return;
-      if (!$('plus-menu').hidden) return;
-      composerTyping = false;
-      syncComposer();
-    }, 250);
+    collapseTimer = setTimeout(collapseIfDone, 250);
+  }
+  // 输入框失去焦点，分两种：
+  // 1. 她点了模型、＋、发送：这时收起，按钮会从手底下挪走，点就落空，要等点击生效（见下面的 click）。
+  //    手机上失焦发生在松手之后，所以刚松手的那一小会儿也算。
+  // 2. 她收了键盘，或者点了别处：没有东西可点空，马上收，跟键盘一起退回去。
+  function onInputBlur() {
+    const justTouchedBar = composerTouched || performance.now() - barReleasedAt < 300;
+    if (justTouchedBar || mouseHeld) stopTypingSoon();
+    else collapseIfDone();
   }
   // 回复结束后把光标放回输入框，方便用键盘的人接着打。
   // 这不算她在打字，所以不展开；草稿还在的话 syncComposer 会保持两层。
@@ -10647,16 +10662,23 @@
   $('msg-input').addEventListener('focus', () => { if (!quietFocus) startTyping(); });
   $('msg-input').addEventListener('click', startTyping);   // 已经有光标时再点，不会触发 focus
   $('msg-input').addEventListener('input', startTyping);
-  $('msg-input').addEventListener('blur', stopTypingSoon);
+  $('msg-input').addEventListener('blur', onInputBlur);
   $('input-bar').addEventListener('pointerdown', () => {
     composerTouched = true;
     cancelCollapse();
   });
+  document.addEventListener('pointerdown', e => { mouseHeld = e.pointerType === 'mouse'; }, true);
   ['pointerup', 'pointercancel'].forEach(type => {
     document.addEventListener(type, () => {
+      if (composerTouched) barReleasedAt = performance.now();
       composerTouched = false;
+      mouseHeld = false;
       if (composerTyping) stopTypingSoon();
     });
+  });
+  // 点击已经送到按钮了，可以放心收。排到下一轮，让按钮自己的处理先跑完
+  document.addEventListener('click', () => {
+    if (composerTyping) setTimeout(collapseIfDone, 0);
   });
 
   /* 聊天区的高度变了（输入框开合、多打了几行、挂上附件），原本在最底下就留在最底下。
