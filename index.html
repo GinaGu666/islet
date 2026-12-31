@@ -412,7 +412,7 @@
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       </div>
-      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-31 · 换了新的手机图标</div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-31 · 换了新的手机图标 · 导入大备份不再闪退</div>
     </div>
   </div>
 </div>
@@ -1226,24 +1226,90 @@
     }
     return new Blob([...parts, '}}'], { type: 'application/json' });
   }
-  function checkBackupRecords(data, archive = false) {
-    const ids = new Set(), lists = [];
+  function readBlob(blob, how) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result);
+      r.onerror = () => rej(Error('文件读取失败'));
+      if (how === 'bytes') r.readAsArrayBuffer(blob); else r.readAsText(blob);
+    });
+  }
+  // 备份里的一项：分段读取时是文件的一小片，用到才解析；否则就是值本身
+  async function readPart(v) { return v instanceof Blob ? JSON.parse(await readBlob(v)) : v; }
+  /* 分段读备份，手机上不把整个文件一次放进内存（图片多的备份会让页面闪退）。
+   * 逐段扫一遍字节，记下每块对话、每个附件在文件里的起止位置，换成文件切片；
+   * 剩下的骨架（角色、索引、设置）才整体解析。文件格式不变，新旧备份都能读。 */
+  async function openBackup(file) {
+    const STEP = 4 * 1024 * 1024, QUOTE = 34, SLASH = 92;
+    const cuts = [], keys = [], starts = [];
+    let depth = 0, inStr = false, skip = false, strFrom = 0, strTo = 0;
+    const watched = d => d === 1
+      || (d === 2 && (keys[1] === 'sessionMsgs' || keys[1] === 'attachments'))
+      || (d === 3 && keys[1] === 'attachments' && (keys[2] === 'imgs' || keys[2] === 'files'));
+    const isPart = d => (d === 2 && keys[1] === 'sessionMsgs') || (d === 3 && watched(3));
+    const endValue = at => {
+      if (starts[depth] == null) return;
+      cuts.push({ path: keys.slice(1, depth + 1), from: starts[depth], to: at });
+      starts[depth] = null;
+    };
+    for (let base = 0; base < file.size; base += STEP) {
+      const buf = new Uint8Array(await readBlob(file.slice(base, base + STEP), 'bytes'));
+      let i = 0, slash = -1;
+      while (i < buf.length) {
+        if (inStr) {
+          if (skip) { skip = false; i++; continue; }
+          let quote = buf.indexOf(QUOTE, i);
+          if (quote < 0) quote = buf.length;
+          if (slash < i) { slash = buf.indexOf(SLASH, i); if (slash < 0) slash = buf.length; }
+          if (slash < quote) { skip = true; i = slash + 1; continue; }
+          if (quote < buf.length) { inStr = false; strTo = base + quote + 1; }
+          i = quote + 1;
+          continue;
+        }
+        const ch = buf[i], at = base + i;
+        if (ch === QUOTE) { inStr = true; strFrom = at; }
+        else if (ch === 123 || ch === 91) { depth++; keys[depth] = null; starts[depth] = null; }   // { [
+        else if (ch === 125 || ch === 93) { endValue(at); depth--; }                              // } ]
+        else if (ch === 44) endValue(at);                                                         // ,
+        else if (ch === 58 && watched(depth)) {                                                   // :
+          keys[depth] = JSON.parse(await readBlob(file.slice(strFrom, strTo)));
+          if (isPart(depth)) starts[depth] = at + 1;
+        }
+        i++;
+      }
+    }
+    if (depth !== 0 || inStr) throw Error('文件不完整');
+    const pieces = []; let pos = 0;
+    for (const c of cuts) { pieces.push(file.slice(pos, c.from), '0'); pos = c.to; }
+    pieces.push(file.slice(pos));
+    const data = JSON.parse(await readBlob(new Blob(pieces)));
+    for (const c of cuts) {
+      const box = c.path.length === 2 ? data[c.path[0]] : data[c.path[0]][c.path[1]];
+      box[c.path[c.path.length - 1]] = file.slice(c.from, c.to);
+    }
+    return data;
+  }
+  async function checkBackupRecords(data, archive = false) {
+    const ids = new Set(), refs = { imgs: new Set(), files: new Set() };
+    const collect = rows => { const r = attachmentIds([rows]); r.imgs.forEach(id => refs.imgs.add(id)); r.files.forEach(id => refs.files.add(id)); };
     for (const record of data.sessions) {
       const x = archive ? record.meta : record;
       if (!x?.id || ids.has(x.id)) throw Error('会话索引异常');
       ids.add(x.id);
-      lists.push(checkedMessages(archive ? record.msgs : data.sessionMsgs?.[x.id], x));
+      collect(checkedMessages(archive ? record.msgs : await readPart(data.sessionMsgs?.[x.id]), x));
     }
     if (data.version >= 2) {
-      lists.push((data.moments || []).map(p => ({ imgs: momentImageIds(p) })));
-      const refs = attachmentIds(lists);
+      collect((data.moments || []).map(p => ({ imgs: momentImageIds(p) })));
       for (const id of refs.imgs) if (!data.attachments?.imgs?.[id]) throw Error('缺少图片');
-      for (const id of refs.files) if (typeof data.attachments?.files?.[id]?.text !== 'string') throw Error('缺少文件');
+      for (const id of refs.files) if (typeof (await readPart(data.attachments?.files?.[id]))?.text !== 'string') throw Error('缺少文件');
     }
   }
   async function restoreAttachments(att) {
     if (!att) return;
-    for (const [id, url] of Object.entries(att.imgs || {})) {
+    const total = Object.keys(att.imgs || {}).length; let n = 0;
+    for (const [id, part] of Object.entries(att.imgs || {})) {
+      if (++n % 10 === 1) toast('正在导入图片 ' + n + ' / ' + total + '，请不要离开', 60000);
+      const url = await readPart(part);   // 一次只读一张
       if (typeof url !== 'string' || !url.startsWith('data:')) throw Error('图片格式无效');
       const old = await imgGet(id);
       if (!old) {
@@ -1254,7 +1320,8 @@
       const back = old || await imgGet(id);
       if (!back?.blob || await blobToDataURL(back.blob) !== url) throw Error('图片冲突或未能完整写入');
     }
-    for (const [id, f] of Object.entries(att.files || {})) {
+    for (const [id, part] of Object.entries(att.files || {})) {
+      const f = await readPart(part);
       if (typeof f?.text !== 'string') throw Error('文件格式无效');
       const old = await fileGet(id);
       if (!old) await filePut({ id, name: f.name, text: f.text, created: Date.now() });
@@ -2082,12 +2149,11 @@
     const file = input.files && input.files[0];
     input.value = '';
     if (!file) return;
-    const r = new FileReader();
-    r.onload = async () => {
+    (async () => {
       try {
-        const data = JSON.parse(r.result);
+        const data = await openBackup(file);
         if (!data || data.app !== 'islet-archive' || !Array.isArray(data.sessions)) { toast('这不是 islet 的归档文件'); return; }
-        checkBackupRecords(data, true);
+        await checkBackupRecords(data, true);
         await restoreAttachments(data.attachments);
         let added = 0, lost = 0; const touched = new Set();
         for (const rec of data.sessions) {
@@ -2107,8 +2173,7 @@
         if (lost) uiAlert('找回 ' + added + ' 块对话，另有 ' + lost + ' 块存不进本机', { sub: '本机存储满了。归档文件没动，腾出空间后可以再导一次。' });
         else toast(added ? ('找回 ' + added + ' 块对话 ✓') : '没有新的可导入（都已在本机）');
       } catch (e) { toast('读取失败：' + (e && e.message || e)); }
-    };
-    r.readAsText(file);
+    })();
   }
   // 导入时先写入数据库并核对，热块另外加载到内存。
   // 返回 'hot' / 'cold' / false。导入备份、导入归档共用——一块都不能静默丢掉
@@ -2127,20 +2192,33 @@
   /* 导入备份：确认后先自动导出一份当前数据；新块写进新的存储位置并逐块读回核对，
    * 全部通过才替换日记、写角色和索引（提交点），之后才删旧块和没人用的旧附件。
    * 提交前任何一步失败：删掉这次写进去的新块，旧数据原样不动。 */
+  // 刚装好、什么都没有的小岛：没有可备份的，也免得多出一个同名的空备份文件
+  async function islandIsEmpty() {
+    if (messages.length || sessions.some(s => s.count !== 0)) return false;
+    if (moments.length || quotes.length || habits.length || loadArenaLog().length || sharedAbout() || systemPrompt) return false;
+    if (companions.length > 1 || companions.some(c => (c.persona || '').trim() || c.mem || (c.cards || []).length || (c.cardsArchived || []).length || (c.epis || []).length)) return false;
+    try { return !(await allDiaries()).length; } catch (e) { return false; }
+  }
   function importBackup(inp) {
     const file = inp.files && inp.files[0];
     inp.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
+    (async () => {
       let data;
-      try { data = JSON.parse(reader.result); } catch (e) { toast('文件无法解析，不是有效的备份'); return; }
+      toast('正在读取备份…', 60000);
+      try { data = await openBackup(file); } catch (e) { toast('文件无法解析，不是有效的备份'); return; }
       if (!data || data.app !== 'islet' || !Array.isArray(data.companions) || !Array.isArray(data.sessions)) { toast('这不是 islet 的备份文件'); return; }
       let diaries;
-      try { checkBackupRecords(data); diaries = validateDiaryBackup(data.diaries, data.companions); } catch (e) { toast('备份无效：' + e.message); return; }
+      try { await checkBackupRecords(data); diaries = validateDiaryBackup(data.diaries, data.companions); } catch (e) { toast('备份无效：' + e.message); return; }
+      toast('备份已读取', 1200);
+      if (await islandIsEmpty()) {
+        if (!(await uiConfirm('把备份导入这个空的小岛', { sub: '共 ' + data.companions.length + ' 个角色、' + data.sessions.reduce((n, x) => n + (x.count || 0), 0) + ' 条消息。API Key 需要重新填写。', ok: '开始导入' }))) return;
+      } else {
       if (!(await uiConfirm('导入将覆盖当前的全部角色、记忆与会话', { sub: '会先自动导出一份当前数据的备份，再开始导入；中途出错就保留现在的数据。API Key 不受影响。', ok: '先备份，再覆盖导入', danger: true }))) return;
       if (!(await exportBackup())) { await uiAlert('当前数据没能先备份，这次不导入', { sub: '现在的数据原样留着。' }); return; }
       if (!(await uiConfirm('当前数据的备份已开始下载', { sub: '确认文件存好了，再继续导入。', ok: '存好了，继续导入', cancel: '先不导入' }))) return;
+      }
+      toast('正在导入，请不要离开', 60000);
       const staged = [];
       let committed = false, oldDiaries = null;
       const oldComp = localStorage.getItem('islet_companions'), oldIdx = localStorage.getItem('islet_idx');
@@ -2156,7 +2234,8 @@
         const sm = data.sessionMsgs || {};
         const idx = (data.sessions || []).map(x => Object.assign({}, x));
         idx.forEach(x => { if (taken.has(x.id)) { const nid = genId(); remap[x.id] = nid; x.id = nid; } });
-        const msgsOf = x => sm[Object.keys(remap).find(k => remap[k] === x.id) || x.id] || [];
+        const msgsOf = async x => (await readPart(sm[Object.keys(remap).find(k => remap[k] === x.id) || x.id])) || [];
+        const usedImgs = new Set(), usedFiles = new Set();
         if (Object.keys(remap).length) {
           idx.forEach(x => { if (x.forkSid && remap[x.forkSid]) x.forkSid = remap[x.forkSid]; });
           data.companions.forEach(c => (c.epis || []).forEach(e => { if (e && e.sid && remap[e.sid]) e.sid = remap[e.sid]; }));
@@ -2168,7 +2247,8 @@
         for (const list of Object.values(byC)) {
           list.sort((a, b) => ((a.first || a.updated || 0) - (b.first || b.updated || 0)));
           for (let i = 0; i < list.length; i++) {
-            const x = list[i], msgs = msgsOf(x);
+            const x = list[i], msgs = await msgsOf(x);   // 一次只读一块
+            for (const m of msgs) { (m.imgs || []).forEach(id => usedImgs.add(id)); (m.files || []).forEach(f => f && f.id && usedFiles.add(f.id)); }
             x.count = msgs.length; if (!x.first && msgs[0] && msgs[0].ts) x.first = msgs[0].ts;
             const ok = i >= list.length - HOT_CHUNKS ? await storeChunkHot(x, msgs) : await storeChunkCold(x, msgs);
             if (ok) staged.push(x.id); else lost.push(x);
@@ -2216,8 +2296,6 @@
         // 最后清旧块和新数据里没人引用的旧附件
         const keep = new Set(idx.map(x => x.id));
         for (const s0 of oldSessions) if (!keep.has(s0.id)) await removeChunkStore(s0.id);
-        const usedImgs = new Set(), usedFiles = new Set();
-        for (const x of idx) for (const m of msgsOf(x)) { (m.imgs || []).forEach(i => usedImgs.add(i)); (m.files || []).forEach(f => f && f.id && usedFiles.add(f.id)); }
         for (const list of oldMsgs) for (const m of (list || [])) {
           for (const i of (m.imgs || [])) if (!usedImgs.has(i)) await idbDel('imgs', i).catch(() => {});
           for (const f of (m.files || [])) if (f && f.id && !usedFiles.has(f.id)) await idbDel('files', f.id).catch(() => {});
@@ -2235,8 +2313,7 @@
         uiAlert((committed ? '导入完成，但收尾时出错：' : '导入没有完成，现在的数据原样保留：') + (e && e.message || e), { sub: committed ? '新数据已经生效，刷新后即可使用。' : '刚才自动导出的备份文件也在。' });
         if (committed) location.reload();
       }
-    };
-    reader.readAsText(file);
+    })();
   }
 
   let sessions = [];        // 对话「块」：[{id,companionId,first,updated,count,distilled,cold}]  同一角色的块按时间接成一条河（见下方「一条河」）
