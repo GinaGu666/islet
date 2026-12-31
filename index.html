@@ -412,7 +412,7 @@
       <input type="file" id="import-file" accept=".json,application/json" style="display:none" onchange="importBackup(this)">
       <div class="store-meter" id="store-meter"></div>
       </div>
-      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-30 · Guest Star 的星星挂到地图上 · 收键盘时输入框立刻收起</div>
+      <div class="tg-sub" style="padding:14px 2px 0;color:var(--ink-3);font-size:11px;line-height:1.6;text-align:center">islet · 2026-12-31 · 活动可以添加岛外作品 · 活动可以隐藏创作过程、匿名阅读</div>
     </div>
   </div>
 </div>
@@ -434,6 +434,15 @@
         <textarea class="field" id="arena-theme-input" placeholder="例：以「夏夜」为题写一首短诗 / 岛上卡丁车 500 米竞速，实况解说你自己的表现…" spellcheck="false"></textarea>
         <div class="field-label">参赛角色（各用各的模型）</div>
         <div class="comp-tabs" id="arena-chips" style="padding:6px 0 4px"></div>
+        <div class="comp-tabs" id="arena-ext-chips" style="padding:0 0 4px"></div>
+        <button type="button" class="ar-mini" onclick="openArenaExt()">＋ 添加岛外作品</button>
+        <div class="toggle-row">
+          <div>
+            <div class="tg-main">隐藏创作过程</div>
+            <div class="tg-sub">创作时只看得到名字和状态，写完再匿名阅读</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="arena-hidden" aria-label="隐藏创作过程"><span class="slider"></span></label>
+        </div>
         <button class="ar-btn ar-primary" onclick="startArena()">开始活动</button>
         <hr class="mem-divider">
         <div class="field-label">往期活动</div>
@@ -445,6 +454,27 @@
         <div id="arena-judge-wrap"></div>
         <div id="arena-actions" style="margin:12px 0"></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- 活动：添加岛外作品 -->
+<div class="overlay" id="arena-ext-overlay">
+  <div class="sheet">
+    <div class="grabber"></div>
+    <div class="sheet-head">
+      <div class="sheet-title">添加岛外作品</div>
+      <button class="sheet-x" onclick="closeArenaExt()">×</button>
+    </div>
+    <div class="form">
+      <label class="field-label" for="arena-ext-name">作者昵称</label>
+      <input class="field" id="arena-ext-name" maxlength="30" autocomplete="off">
+      <div class="field-label">作品</div>
+      <button type="button" class="ar-btn" onclick="$('arena-ext-file').click()">选择 TXT 文件</button>
+      <input type="file" id="arena-ext-file" accept=".txt,text/plain" style="display:none" onchange="pickArenaExtFile(this)">
+      <div class="mem-hint" id="arena-ext-picked" role="status"></div>
+      <textarea class="field" id="arena-ext-text" aria-label="粘贴作品" placeholder="或者把作品粘贴在这里" spellcheck="false"></textarea>
+      <button type="button" class="ar-btn ar-primary" onclick="addArenaExt()">添加</button>
     </div>
   </div>
 </div>
@@ -9990,6 +10020,19 @@
   function arenaOpening(p) {
     return p.text.trim().split(/\r?\n/)[0].replace(/^[#>*\s]+|\*+$/g, '').slice(0, 48);
   }
+  // 隐藏创作过程的场次分三步：making 只看名字和状态 → blind 匿名阅读 → open 已揭晓。普通场次一直是 open。
+  function arenaStage(a) {
+    if (a.hidden !== true || a.revealed === true) return 'open';
+    return Array.isArray(a.order) ? 'blind' : 'making';
+  }
+  // 已交的作品，按「作品一、二、三」的编号顺序。匿名阅读、评审、分享和导出共用，编号才对得上。
+  function arenaWorks(a) {
+    const order = Array.isArray(a.order) ? a.order : [];
+    const shuffled = order.map(i => a.parts[i]);
+    const others = a.parts.filter((p, i) => !order.includes(i));
+    return [...shuffled, ...others].filter(submittedWork);
+  }
+  function arenaPartModel(p) { return p.ext ? '岛外' : prettyName(p.model); }
   function judgeNumber(i) { return AR_CN[i] || String(i+1); }
   function personalVerdict(a, p) {
     const j = a.judge;
@@ -10137,7 +10180,7 @@
   function arenaPersist() {
     if (!arena || !arena.ts) return;
     const list = loadArenaLog().filter(a => a.ts !== arena.ts);
-    list.unshift(arena); saveArenaLog(list);
+    list.unshift(arena); return saveArenaLog(list);
   }
 
   function openArena() { closeDrawer(); show('arena-overlay'); if (!arenaBusy) arenaSetupView(); }
@@ -10151,7 +10194,7 @@
     arena = null;
     $('arena-setup').style.display = '';
     $('arena-run').style.display = 'none';
-    renderArenaChips(); renderArenaLog();
+    renderArenaChips(); renderArenaExtChips(); renderArenaLog();
   }
   function renderArenaChips() {
     $('arena-chips').innerHTML = companions.map(c =>
@@ -10162,10 +10205,102 @@
     arenaSel = arenaSel.includes(id) ? arenaSel.filter(x => x !== id) : [...arenaSel, id];
     renderArenaChips();
   }
+  /* 岛外作品：朋友写好的 TXT 或粘贴的文字，直接算已交稿，不请求模型 */
+  const ARENA_EXT_MAX = 50000;
+  let arenaExtPending = [];       // 设置页里已添加、还没开场的岛外作品
+  let arenaExtFileText = null;    // 表单里选中的文件正文；只报字数，不显示内容
+  function renderArenaExtChips() {
+    $('arena-ext-chips').innerHTML = arenaExtPending.map((p, i) =>
+      `<button type="button" class="comp-tab sel" aria-label="移除 ${esc(p.name)}" onclick="removeArenaExt(${i})">${esc(p.name)}<span class="ar-model">岛外 · ${p.text.length} 字 ×</span></button>`
+    ).join('');
+  }
+  async function removeArenaExt(i) {
+    const p = arenaExtPending[i];
+    if (!p || !(await uiConfirm('移除「' + p.name + '」的作品？', { ok: '移除', danger: true }))) return;
+    arenaExtPending = arenaExtPending.filter(x => x !== p);
+    renderArenaExtChips();
+  }
+  function openArenaExt() {
+    if (arenaBusy) { toast('等这一步写完再添加'); return; }
+    arenaExtFileText = null;
+    $('arena-ext-name').value = '';
+    $('arena-ext-text').value = '';
+    $('arena-ext-text').style.display = '';
+    $('arena-ext-picked').textContent = '';
+    show('arena-ext-overlay');
+  }
+  function closeArenaExt() { hide('arena-ext-overlay'); }
+  // Windows 上存的 TXT 可能是 GBK 或 UTF-16，按 UTF-8 硬读会变乱码
+  function decodeTxt(buf) {
+    const b = new Uint8Array(buf);
+    if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b);
+    if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b);
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(b); }
+    catch (e) { return new TextDecoder('gb18030').decode(b); }
+  }
+  async function pickArenaExtFile(input) {
+    const file = input.files[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > ARENA_EXT_MAX * 4) { toast('文件太大了，最多 ' + ARENA_EXT_MAX + ' 字'); return; }
+    let text;
+    try { text = decodeTxt(await file.arrayBuffer()).trim(); }
+    catch (e) { toast('这个文件读不出来'); return; }
+    if (!text) { toast('这个文件是空的'); return; }
+    arenaExtFileText = text;
+    $('arena-ext-text').style.display = 'none';
+    $('arena-ext-picked').textContent = '已选 ' + file.name + ' · ' + text.length + ' 字';
+  }
+  function addArenaExt() {
+    if (arenaBusy) { toast('等这一步写完再添加'); return; }
+    const name = $('arena-ext-name').value.trim();
+    const text = arenaExtFileText || $('arena-ext-text').value.trim();
+    if (!name) { toast('先写作者昵称'); return; }
+    if (!text) { toast('选一个 TXT 文件，或者粘贴作品'); return; }
+    if (text.length > ARENA_EXT_MAX) { toast('作品太长了，最多 ' + ARENA_EXT_MAX + ' 字'); return; }
+    const taken = arena ? arena.parts : [...arenaExtPending, ...companions.filter(c => arenaSel.includes(c.id))];
+    if (taken.some(p => p.name === name)) { toast('已经有一位叫「' + name + '」了，换个昵称'); return; }
+    const part = { ext: true, cid: null, name, model: '', text, status: 'done', submittedAt: Date.now() };
+    if (arena) {
+      arena.parts.push(part);
+      if (!arenaPersist()) { arena.parts.pop(); return; }
+      renderArenaLog();
+      viewArena(arena.ts);
+    } else {
+      arenaExtPending.push(part);
+      renderArenaExtChips();
+    }
+    closeArenaExt();
+    toast('收到「' + name + '」的作品');
+  }
+
+  // 打乱一次就存下来，之后重新打开也是同一个顺序
+  async function readArenaBlind() {
+    if (!arena || arenaBusy || arenaStage(arena) !== 'making') return;
+    const n = arenaUnfinished();
+    if (n && !(await uiConfirm('还有 ' + n + ' 位没交稿，先读已收到的？', { sub: '开始阅读后，要等揭晓作者才能补交。', ok: '先读' }))) return;
+    const order = arena.parts.map((p, i) => i).filter(i => submittedWork(arena.parts[i]));
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    arena.order = order;
+    if (!arenaPersist()) { delete arena.order; return; }
+    viewArena(arena.ts);
+  }
+  function revealArena() {
+    if (!arena) return;
+    if (arenaBusy) { toast('等评委写完再揭晓'); return; }
+    arena.revealed = true;
+    if (!arenaPersist()) { delete arena.revealed; return; }
+    renderArenaLog();
+    viewArena(arena.ts);
+  }
+
   function renderArenaLog() {
     const list = loadArenaLog();
     $('arena-log').innerHTML = list.length
-      ? list.map(a => `<div class="ar-log-row" onclick="viewArena(${a.ts})"><span class="ar-log-title">${esc(a.theme)}</span><span class="ar-log-sub">${new Date(a.ts).toLocaleDateString()} · ${a.parts.length} 人${a.published === true ? ' · 已公布' : ''}${a.judge ? ' · 已评审' : ''}</span><button class="comp-del" onclick="event.stopPropagation();delArena(${a.ts})">删除</button></div>`).join('')
+      ? list.map(a => `<div class="ar-log-row" onclick="viewArena(${a.ts})"><span class="ar-log-title">${esc(a.theme)}</span><span class="ar-log-sub">${new Date(a.ts).toLocaleDateString()} · ${a.parts.length} 人${a.published === true ? ' · 已公布' : ''}${a.judge ? ' · 已评审' : ''}${arenaStage(a) === 'open' ? '' : ' · 未揭晓'}</span><button class="comp-del" onclick="event.stopPropagation();delArena(${a.ts})">删除</button></div>`).join('')
       : '<div class="mem-hint">还没有往期活动</div>';
   }
   function delArena(ts) { saveArenaLog(loadArenaLog().filter(a => a.ts !== ts)); renderArenaLog(); }
@@ -10191,17 +10326,31 @@
     $('arena-setup').style.display = 'none';
     $('arena-run').style.display = '';
     $('arena-theme').textContent = arena.theme;
+    renderArenaCards();
+    $('arena-judge-wrap').innerHTML = '';
+    $('arena-actions').innerHTML = readonly ? arenaEndActions('← 返回') : `<button class="ar-btn" onclick="arenaStop()">停止</button>`;
+  }
+  function renderArenaCards() {
+    const stage = arenaStage(arena), works = arenaWorks(arena);
+    if (stage === 'blind') {
+      $('arena-cards').innerHTML = works.map((p, i) => `
+      <div class="ar-card">
+        <div class="ai-eyebrow"><span class="name">作品${judgeNumber(i)}</span></div>
+        <div class="ai-text">${renderMarkdown(p.text)}</div>
+      </div>`).join('');
+      return;
+    }
+    // 揭晓后名字旁边留着读的时候的编号
+    const readAs = p => Array.isArray(arena.order) && works.includes(p) ? `<span class="ar-model">作品${judgeNumber(works.indexOf(p))}</span>` : '';
     $('arena-cards').innerHTML = arena.parts.map((p, i) => `
       <div class="ar-card">
-        <div class="ai-eyebrow">${avaSpan('ava', p.cid, p.name)}<span class="name">${esc(p.name)}</span><span class="ar-model">${esc(prettyName(p.model))}</span><span class="t ar-st" id="ar-st-${i}">${AR_ST[p.status] || ''}</span></div>
+        <div class="ai-eyebrow">${avaSpan('ava', p.ext ? p.name : p.cid, p.name)}<span class="name">${esc(p.name)}</span><span class="ar-model">${esc(arenaPartModel(p))}</span>${readAs(p)}<span class="t ar-st" id="ar-st-${i}">${AR_ST[p.status] || ''}</span></div>
         <div class="ai-text" id="ar-text-${i}"></div>
       </div>`).join('');
     arena.parts.forEach((p, i) => {
-      if (p.text) $('ar-text-' + i).innerHTML = renderMarkdown(p.text);
+      if (p.text && stage === 'open') $('ar-text-' + i).innerHTML = renderMarkdown(p.text);
       else if (p.status === 'fail' && p.err) $('ar-text-' + i).innerHTML = '<div class="mem-hint">生成失败：' + esc(p.err) + '</div>';
     });
-    $('arena-judge-wrap').innerHTML = '';
-    $('arena-actions').innerHTML = readonly ? arenaPublishButton() + (arenaUnfinished() ? `<button class="ar-btn" onclick="continueArena()">继续没完成的（${arenaUnfinished()}）</button>` : '') + `<button class="ar-btn" onclick="arenaSetupView()">← 返回</button><button class="ar-btn" onclick="shareArena()">分享给朋友</button><button class="ar-btn" onclick="exportArenaMd()">导出 .md</button>` : `<button class="ar-btn" onclick="arenaStop()">停止</button>`;
   }
   function arenaStop() { arenaBusy = false; if (arenaAbort) arenaAbort.abort(); }
 
@@ -10220,17 +10369,27 @@
     const theme = $('arena-theme-input').value.trim();
     if (!theme) { toast('先写活动主题'); return; }
     const picks = companions.filter(c => arenaSel.includes(c.id));
-    if (picks.length < 2) { toast('至少选两位参赛角色'); return; }
-    if (!providerReady()) { toast('请先在设置里配置接口来源'); return; }
+    const guests = arenaExtPending;
+    if (picks.length + guests.length < 2) { toast('至少要有两位参赛者'); return; }
+    if (guests.some(g => picks.some(c => c.name === g.name))) { toast('岛外作者和参赛角色重名了，换个昵称'); return; }
+    if (picks.length && !providerReady()) { toast('请先在设置里配置接口来源'); return; }
     // 只在新建时启用。续办、公布、补评和恢复备份都不为旧场次补标记。
-    arena = { ts: Date.now(), participantMemory:true, theme, parts: picks.map(c => ({ cid: c.id, name: c.name, model: c.model || selectedModel, text: '', status: 'wait' })), judge: null };
+    arena = { ts: Date.now(), participantMemory:true, theme, parts: picks.map(c => ({ cid: c.id, name: c.name, model: c.model || selectedModel, text: '', status: 'wait' })).concat(guests), judge: null };
+    if ($('arena-hidden').checked) arena.hidden = true;
+    arenaExtPending = [];
     arenaPersist(); renderArenaLog();   // 一开场就存：中途断网、刷新页面，这场都还在往期里，能接着跑
     await runArenaParts();
   }
   function arenaUnfinished() { return arena ? arena.parts.filter(p => p.status !== 'done').length : 0; }
-  function arenaEndActions() {
-    const n = arenaUnfinished();
-    return arenaPublishButton() + (n ? `<button class="ar-btn" onclick="continueArena()">继续没完成的（${n}）</button>` : '') + `<button class="ar-btn" onclick="arenaSetupView()">← 再来一场</button><button class="ar-btn" onclick="shareArena()">分享给朋友</button><button class="ar-btn" onclick="exportArenaMd()">导出 .md</button>`;
+  function arenaEndActions(backLabel) {
+    const stage = arenaStage(arena), n = arenaUnfinished();
+    const btn = (label, call, primary) => `<button class="ar-btn${primary ? ' ar-primary' : ''}" onclick="${call}">${label}</button>`;
+    const back = btn(backLabel, 'arenaSetupView()');
+    const share = btn('分享给朋友', 'shareArena()') + btn('导出 .md', 'exportArenaMd()');
+    if (stage === 'blind') return btn('揭晓作者', 'revealArena()', true) + back + share;
+    const collect = (n ? btn('继续没完成的（' + n + '）', 'continueArena()') : '') + btn('＋ 添加岛外作品', 'openArenaExt()');
+    if (stage === 'making') return (arenaWorks(arena).length ? btn('匿名阅读', 'readArenaBlind()', true) : '') + collect + back;
+    return arenaPublishButton() + collect + back + share;
   }
   async function continueArena() {
     if (!arena || arenaBusy) return;
@@ -10254,7 +10413,7 @@
       const user = `【活动】${arena.theme}\n\n参赛者：${names}。现在轮到你提交作品。直接给出参赛作品本身；可以带一两句简短的参赛感言，但不要解释创作思路、不要跑题。`;
       const el = $('ar-text-' + i); if (el) el.innerHTML = '';
       let raf = null;
-      const paint = () => { raf = null; const e2 = $('ar-text-' + i); if (e2) e2.innerHTML = renderMarkdown(p.text); };
+      const paint = () => { raf = null; const e2 = $('ar-text-' + i); if (e2 && arenaStage(arena) === 'open') e2.innerHTML = renderMarkdown(p.text); };
       const res = await streamCompletion(p.model,
         sysUserMsgs(arenaSystem(c), user),
         arenaAbort.signal, () => {},
@@ -10267,7 +10426,7 @@
       if (p.status === 'fail') {
         if (res.ended === 'network') { netDown = true; p.err = '网络断了' + (p.text ? '，只写了一半' : ''); }
         else p.err = res.error || '未知错误（可能是内容被该模型拒绝，或返回了空回复）';
-        const e3 = $('ar-text-' + i); if (e3 && !p.text) e3.innerHTML = '<div class="mem-hint">生成失败：' + esc(p.err) + '</div>';
+        const e3 = $('ar-text-' + i); if (e3 && (!p.text || arenaStage(arena) === 'making')) e3.innerHTML = '<div class="mem-hint">生成失败：' + esc(p.err) + '</div>';
       }
       setArSt(i);
       arenaPersist();   // 每写完一位就存一次
@@ -10275,8 +10434,8 @@
     arenaBusy = false; arenaAbort = null;
     arenaPersist(); renderArenaLog();
     if (netDown) toast('网络断了，先停在这里。网好了点「继续没完成的」接着来。', 4200);
-    if (arena.parts.some(p => p.status === 'done')) arenaJudgeUI();
-    $('arena-actions').innerHTML = arenaEndActions();
+    if (arenaStage(arena) !== 'making' && arena.parts.some(p => p.status === 'done')) arenaJudgeUI();
+    $('arena-actions').innerHTML = arenaEndActions('← 再来一场');
   }
   function setArSt(i) { const el = $('ar-st-' + i); if (el) el.textContent = AR_ST[arena.parts[i].status] || ''; }
 
@@ -10301,7 +10460,7 @@
   }
   async function execJudge(spec) {
     if (arenaBusy || !arena) return;
-    const ok = arena.parts.filter(submittedWork);
+    const ok = arenaWorks(arena);
     if (!ok.length) return;
     const j = arena.judge = { cid: spec.cid || null, ext: !!spec.ext, name: spec.name, model: spec.model, text: '', status: 'run', ...(arena.participantMemory === true ? {authors: ok.map(p => p.cid)} : {}), map: ok.map((p, i) => '作品' + judgeNumber(i) + ' = ' + p.name) };
     $('arena-verdict').innerHTML = verdictCardHtml(j);
@@ -10336,10 +10495,10 @@
   }
   // 分享比赛内容给朋友：盲评版隐去作者名（朋友当评委），完整版含作者、模型与评审
   function buildArenaShareText(blind) {
-    const done = arena.parts.filter(p => p.status === 'done' && p.text);
+    const done = arenaWorks(arena);
     const L = ['🏝 islet 活动 · ' + new Date(arena.ts).toLocaleDateString(), '【题目】' + arena.theme, ''];
     done.forEach((p, i) => {
-      L.push(blind ? `──作品${judgeNumber(i)}──` : `──${p.name}（${prettyName(p.model)}）──`);
+      L.push(blind ? `──作品${judgeNumber(i)}──` : `──${p.name}（${arenaPartModel(p)}）──`);
       L.push(p.text.trim(), '');
     });
     if (blind) L.push('（作者已匿名——你来当评委，回复你心中的冠军！）');
@@ -10364,10 +10523,10 @@
 
   // 导出 markdown 文件：盲评版给外部评审用，完整版留档
   function buildArenaShareMd(blind) {
-    const done = arena.parts.filter(p => p.status === 'done' && p.text);
+    const done = arenaWorks(arena);
     const L = ['# islet 活动 · ' + new Date(arena.ts).toLocaleDateString(), '', '**题目**：' + arena.theme, ''];
     done.forEach((p, i) => {
-      L.push('## ' + (blind ? '作品' + judgeNumber(i) : p.name + '（' + prettyName(p.model) + '）'), '', p.text.trim(), '');
+      L.push('## ' + (blind ? '作品' + judgeNumber(i) : p.name + '（' + arenaPartModel(p) + '）'), '', p.text.trim(), '');
     });
     if (blind) {
       L.push('---', '', '作者已匿名。请逐份点评，然后给出排名并宣布冠军，全程用「作品一/二…」称呼。');
@@ -10398,7 +10557,7 @@
       $('ar-jtext').innerHTML = renderMarkdown(a.judge.text);
       $('ar-jst').textContent = AR_ST[a.judge.status] === '完成' ? '评审完毕' : '';
       revealJudgeMap();
-    } else if (a.parts.some(p => p.status === 'done')) {
+    } else if (arenaStage(a) !== 'making' && a.parts.some(p => p.status === 'done')) {
       arenaJudgeUI();   // 往期活动也可以补一场评审
     }
   }
@@ -10713,7 +10872,7 @@
     'wl-overlay': wlClose,
     'chat-stats-overlay': closeChatStats,
     'drawer-overlay': closeDrawer, 'dock-overlay': () => hide('dock-overlay'), 'more-overlay': () => hide('more-overlay'), 'setup-overlay': closeSettings, 'picker-overlay': closePicker, 'memory-overlay': closeMemory,
-    'arena-overlay': closeArena, 'habit-overlay': closeHabits, 'search-overlay': closeSearch,
+    'arena-overlay': closeArena, 'arena-ext-overlay': closeArenaExt, 'habit-overlay': closeHabits, 'search-overlay': closeSearch,
     'msgmenu-overlay': () => hide('msgmenu-overlay'), 'msgselect-overlay': closeMessageSelection, 'branch-overlay': () => hide('branch-overlay'), 'dlg-overlay': () => closeDlg(null), 'charimport-overlay': closeCharacterImport, 'gpt-import-overlay': closeCharacterImport,
   };
   Object.entries(OVERLAY_CLOSE).forEach(([id, fn]) => $(id).addEventListener('click', e => { if (e.target.id === id) fn(); }));
